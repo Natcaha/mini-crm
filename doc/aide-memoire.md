@@ -143,25 +143,261 @@ cd ~/projet/creatio/angular/api-dotnet   # va dans le dossier de l'API
 dotnet add package Npgsql                # ajoute le pilote PostgreSQL au projet
 ```
 
-**C'est quoi Npgsql ?** C'est la bibliothèque qui permet au code C# de se connecter
-à PostgreSQL et de lui envoyer des requêtes SQL. Npgsql est le pilote PostgreSQL pour .NET : la bibliothèque qui permet à votre code C# de parler avec la base. Sans elle, l'API ne sait ni se connecter à PostgreSQL, ni lui envoyer du SQL.
+**C'est quoi Npgsql ?** C'est le pilote PostgreSQL pour .NET : la bibliothèque qui permet
+au code C# de parler avec la base. Sans elle, l'API ne peut ni se connecter à PostgreSQL,
+ni lui envoyer du SQL.
 
 - **PostgreSQL** : la base de données, qui garde les contacts
 - **psql** : l'outil du terminal, pour taper du SQL soi-même
 - **Npgsql** : la bibliothèque, pour que le code C# utilise la base
 
-Enregistrer la connexion (à faire). Ne pas écrire le vrai mot de passe dans cette doc :
-API C#  →  Npgsql  →  PostgreSQL
-```bash
-# prépare un endroit pour les secrets, en dehors du projet 
-dotnet user-secrets init //
+Le chemin des données :
 
-# enregistre la connexion à la base
-dotnet user-secrets set "ConnectionStrings:MiniCrm" 'Host=localhost;Database=mini_crm;Username=crm;Password=VOTRE_MOT_DE_PASSE'
+```
+API C#  →  Npgsql  →  PostgreSQL
 ```
 
-Remplacer l'exemple météo de `Program.cs` par la route `/api/contacts` (à faire),
-puis lancer l'API et ouvrir http://localhost:5000/api/contacts.
+Enregistrer la connexion (fait). Ne pas écrire le vrai mot de passe dans cette doc.
+
+**1. Préparer le projet** (une seule fois)
+
+```bash
+cd ~/projet/creatio/angular/api-dotnet   # va dans le dossier de l'API
+dotnet user-secrets init                 # prépare le projet à garder des secrets en dehors du code
+```
+
+**Que veut dire cette commande ?**
+
+- `dotnet` : l'outil de .NET
+- `user-secrets` : la partie qui gère les secrets, comme un mot de passe
+- `init` : initialiser, c'est-à-dire préparer le projet
+
+**Ce qu'elle fait :** elle ajoute une ligne `UserSecretsId` dans `api-dotnet.csproj`. C'est un
+identifiant qui relie le projet à ses secrets. Ce n'est pas un mot de passe, il peut
+donc rester dans le projet.
+
+**Pourquoi ?** Pour ne pas écrire le mot de passe dans le code : il ne sera pas envoyé
+sur GitHub avec le projet.
+
+**Attention :** `init` n'enregistre encore aucun secret. C'est la commande suivante,
+avec `set`, qui le fait.
+
+**2. Enregistrer la connexion à la base**
+
+```bash
+# remplacer VOTRE_MOT_DE_PASSE par celui de l'utilisateur crm
+dotnet user-secrets set "ConnectionStrings:MiniCrm" 'Host=localhost;Database=mini_crm;Username=crm;Password=VOTRE_MOT_DE_PASSE'   # succès
+```
+
+**Attention :** `VOTRE_MOT_DE_PASSE` est un texte d'exemple. Dans le terminal, il faut taper le
+vrai mot de passe à sa place, celui utilisé pour entrer dans `psql`. Par exemple, si le mot
+de passe était `soleil42`, la fin serait `Password=soleil42'`. Dans cette doc, laisser
+`VOTRE_MOT_DE_PASSE`, car le fichier va sur GitHub.
+
+Le secret est gardé dans le dossier personnel, sous `~/.microsoft/usersecrets/`, et
+l'API le lit au démarrage. Il n'est pas chiffré : il est seulement rangé hors du projet.
+
+
+
+**3. Modifier le code, pas à pas** (en cours)
+
+Tout se passe dans `api-dotnet/Program.cs`. C'est le fichier principal de l'API, celui que
+`dotnet run` exécute. Une API est un programme qui attend des demandes et y répond.
+
+Le fichier a 4 parties :
+
+1. `var builder = WebApplication.CreateBuilder(args);` : prépare l'API
+2. `var app = builder.Build();` : construit l'API
+3. `app.MapGet(...)` : crée une route, c'est-à-dire une adresse et sa réponse
+4. `app.Run();` : démarre l'API
+
+### Pas 1 : une première route
+
+Écrire ces lignes juste au-dessus de `app.Run();` :
+
+```csharp
+// Ma première route
+app.MapGet("/api/bonjour", () => "Bonjour Mini-CRM");
+```
+
+- `app.MapGet` : quand quelqu'un lit cette adresse
+- `"/api/bonjour"` : l'adresse
+- `() =>` : voici ce qu'il faut faire
+- `"Bonjour Mini-CRM"` : la réponse envoyée
+- `;` : la fin de l'instruction, obligatoire en C#
+
+Tester :
+
+```bash
+dotnet run --urls http://localhost:5000   # lance l'API, Ctrl+C pour l'arrêter
+```
+
+Ouvrir http://localhost:5000/api/bonjour : la page affiche `Bonjour Mini-CRM`.
+
+### Pas 2 : renvoyer un contact
+
+Le contact est encore écrit dans le code, sans la base.
+
+Décrire un contact, tout en bas du fichier, après la dernière `}` :
+
+```csharp
+// La forme d'un contact
+record Contact(int Id, string Nom, string Email, string? Telephone, string? Societe);
+```
+
+- `record` : un modèle qui dit quelles informations contient un contact
+- `int` : un nombre entier
+- `string` : du texte
+- `string?` : du texte qui peut être vide
+
+Ce sont les mêmes colonnes que dans la table `contacts`.
+
+Créer la route, sous `/api/bonjour` et au-dessus de `app.Run();` :
+
+```csharp
+// Renvoie un contact d'essai
+app.MapGet("/api/essai", () => new Contact(1, "Alice Martin", "alice@example.com", null, "Exemple SA"));
+```
+
+- `new Contact(...)` : crée un contact, avec les valeurs dans le même ordre que dans le `record`
+- `null` : pas de valeur, ici pas de téléphone
+
+Tester : enregistrer, arrêter l'API avec `Ctrl+C`, puis la relancer. Elle garde l'ancien
+code tant qu'elle tourne.
+
+```bash
+dotnet run --urls http://localhost:5000   # relance l'API avec le nouveau code
+```
+
+Ouvrir http://localhost:5000/api/essai : le contact s'affiche au format JSON.
+
+```json
+{"id":1,"nom":"Alice Martin","email":"alice@example.com","telephone":null,"societe":"Exemple SA"}
+```
+
+.NET transforme tout seul le contact C# en JSON. C'est ce format qu'Angular lira plus tard.
+
+### Pas 3 : connecter l'API à PostgreSQL
+
+L'API demande à la base combien de contacts elle contient.
+
+**Ajout 1 :** tout en haut du fichier, sur la première ligne :
+
+```csharp
+using Npgsql;
+```
+
+- `using` : j'utilise cette bibliothèque dans ce fichier
+
+**Ajout 2 :** juste au-dessus de `var app = builder.Build();` :
+
+```csharp
+// Lit la connexion enregistrée dans les user-secrets
+var connexion = builder.Configuration.GetConnectionString("MiniCrm")
+    ?? throw new Exception("Connexion MiniCrm manquante");
+builder.Services.AddSingleton(NpgsqlDataSource.Create(connexion));
+```
+
+- `GetConnectionString("MiniCrm")` : va chercher la connexion enregistrée avec `user-secrets set`
+- `?? throw ...` : si elle n'existe pas, arrête avec un message clair
+- `AddSingleton(...)` : prépare un seul accès à la base, partagé par toutes les routes
+
+**Ajout 3 :** juste au-dessus de `app.Run();` :
+
+```csharp
+// Vérifie la connexion à la base
+app.MapGet("/api/test-base", async (NpgsqlDataSource db) =>
+{
+    await using var cmd = db.CreateCommand("SELECT count(*) FROM contacts");
+    var nombre = await cmd.ExecuteScalarAsync();
+    return $"Connexion réussie : {nombre} contact(s)";
+});
+```
+
+- `NpgsqlDataSource db` : .NET donne à la route l'accès à la base
+- `CreateCommand("...")` : prépare une requête SQL, comme dans `psql`
+- `ExecuteScalarAsync()` : envoie la requête et récupère une seule valeur, ici le nombre
+- `async` / `await` : attendre la réponse de la base sans bloquer l'API
+- `$"... {nombre} ..."` : met la valeur dans le texte
+
+Tester : enregistrer, arrêter l'API avec `Ctrl+C`, puis la relancer.
+
+```bash
+dotnet run --urls http://localhost:5000   # relance l'API avec le nouveau code
+```
+
+Ouvrir http://localhost:5000/api/test-base : la page affiche `Connexion réussie : 1 contact(s)`.
+
+Si ça bloque, regarder le message dans le terminal :
+
+| Message | Solution |
+|---|---|
+| `password authentication failed` | mauvais mot de passe : voir ci-dessous |
+| `Connexion MiniCrm manquante` | le nom `MiniCrm` est mal écrit, ou `set` n'a pas été fait |
+| `relation "contacts" does not exist` | la table n'est pas dans la base `mini_crm` |
+
+**Erreur rencontrée : `password authentication failed for user "crm"`**
+
+Le code était bon, mais la connexion contenait encore le texte `VOTRE_MOT_DE_PASSE`.
+
+1. Relancer la commande `dotnet user-secrets set ...` avec le vrai mot de passe. La nouvelle
+   valeur remplace l'ancienne.
+2. Arrêter l'API avec `Ctrl+C`, puis la relancer.
+
+Mot de passe oublié ? En choisir un nouveau, puis refaire les points 1 et 2 :
+
+```bash
+sudo -u postgres psql -c '\password crm'   # change le mot de passe de l'utilisateur crm
+```
+
+### Pas 4 : afficher les vrais contacts
+
+L'API lit chaque ligne de la table `contacts` et renvoie la liste.
+Ajouter juste au-dessus de `app.Run();` :
+
+```csharp
+// Liste les contacts de la base
+app.MapGet("/api/contacts", async (NpgsqlDataSource db) =>
+{
+    // Une liste vide, qu'on va remplir
+    var contacts = new List<Contact>();
+
+    // Envoie la requête SQL à PostgreSQL
+    await using var cmd = db.CreateCommand(
+        "SELECT id, nom, email, telephone, societe FROM contacts ORDER BY nom");
+    await using var lecteur = await cmd.ExecuteReaderAsync();
+
+    // Tant qu'il reste une ligne, on la lit et on l'ajoute à la liste
+    while (await lecteur.ReadAsync())
+    {
+        contacts.Add(new Contact(
+            lecteur.GetInt32(0),                                    // id
+            lecteur.GetString(1),                                   // nom
+            lecteur.GetString(2),                                   // email
+            lecteur.IsDBNull(3) ? null : lecteur.GetString(3),      // telephone, peut être vide
+            lecteur.IsDBNull(4) ? null : lecteur.GetString(4)));    // societe, peut être vide
+    }
+
+    // .NET transforme la liste en JSON
+    return contacts;
+});
+```
+
+- `new List<Contact>()` : une liste vide de contacts
+- `ExecuteReaderAsync()` : envoie la requête et permet de lire plusieurs lignes
+- `while (await lecteur.ReadAsync())` : continue tant qu'il reste une ligne
+- `GetInt32(0)`, `GetString(1)` : la valeur d'une colonne. On compte à partir de 0 :
+  0 = id, 1 = nom, 2 = email, 3 = telephone, 4 = societe
+- `IsDBNull(3) ? null : ...` : si la case est vide, on met `null`, sinon on lit le texte
+- `contacts.Add(...)` : ajoute le contact à la liste
+
+Tester : arrêter l'API avec `Ctrl+C`, puis la relancer.
+
+```bash
+dotnet run --urls http://localhost:5000   # relance l'API avec le nouveau code
+```
+
+Ouvrir http://localhost:5000/api/contacts : les contacts de la base s'affichent au format JSON.
 
 ## 8. Étapes suivantes
 
