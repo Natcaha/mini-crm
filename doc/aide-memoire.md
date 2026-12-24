@@ -134,7 +134,7 @@ SELECT * FROM contacts;
 
 `\dt` affiche les tables, `\q` quitte.
 
-## 7. Liaison de l'API à PostgreSQL (en cours)
+## 7. Liaison de l'API à PostgreSQL (fait)
 
 Ajouter le pilote PostgreSQL (fait) :
 
@@ -199,7 +199,7 @@ l'API le lit au démarrage. Il n'est pas chiffré : il est seulement rangé hors
 
 
 
-**3. Modifier le code, pas à pas** (en cours)
+**3. Modifier le code, pas à pas** (fait)
 
 Tout se passe dans `api-dotnet/Program.cs`. C'est le fichier principal de l'API, celui que
 `dotnet run` exécute. Une API est un programme qui attend des demandes et y répond.
@@ -399,7 +399,90 @@ dotnet run --urls http://localhost:5000   # relance l'API avec le nouveau code
 
 Ouvrir http://localhost:5000/api/contacts : les contacts de la base s'affichent au format JSON.
 
-## 8. Étapes suivantes
+## 8. Affichage des contacts dans Angular (en cours)
 
-- Afficher les contacts dans Angular
+Deux fichiers travaillent ensemble, dans `min-crm/src/app/` :
+
+- `app.ts` : les données et la logique
+- `app.html` : ce qui s'affiche à l'écran
+
+### Pas 1 : afficher notre titre
+
+Dans `app.ts`, changer seulement le texte du titre :
+
+```ts
+protected readonly title = signal('Mini-CRM');
+```
+
+- `title` : le nom de la donnée
+- `signal(...)` : une valeur surveillée par Angular. Quand elle change, la page se met
+  à jour toute seule
+
+Dans `app.html`, effacer tout le contenu : c'est seulement la page d'exemple d'Angular.
+Écrire à la place :
+
+```html
+<!-- affiche la valeur de title, qui vient de app.ts -->
+<h1>{{ title() }}</h1>
+
+<!-- l'endroit où Angular affichera d'autres pages plus tard -->
+<router-outlet />
+```
+
+- `<h1>` : un grand titre
+- `{{ title() }}` : affiche une donnée de `app.ts` dans la page
+- `<!-- ... -->` : un commentaire en HTML
+
+Tester :
+
+```bash
+cd ~/projet/creatio/angular/min-crm   # va dans le dossier Angular
+ng serve                              # lance l'interface, Ctrl+C pour l'arrêter
+```
+
+Ouvrir http://localhost:4200 : la page affiche `Mini-CRM` en grand.
+
+### Pas 2 : afficher une liste écrite dans le code
+
+Dans `app.ts`, sous la ligne `title`, avant la dernière `}` :
+
+```ts
+// Liste d'essai, écrite dans le code
+protected readonly contacts = signal([
+  { id: 1, nom: 'Alice Martin', email: 'alice@example.com' },
+  { id: 2, nom: 'Paul Durand', email: 'paul@example.com' },
+]);
+```
+
+- `[ ... ]` : une liste
+- `{ id: 1, nom: ... }` : un contact, avec ses informations
+
+Dans `app.html`, entre le titre et `<router-outlet />` :
+
+```html
+<!-- affiche une ligne pour chaque contact -->
+<ul>
+  @for (contact of contacts(); track contact.id) {
+    <li>{{ contact.nom }} : {{ contact.email }}</li>
+  } @empty {
+    <li>Aucun contact</li>
+  }
+</ul>
+```
+
+- `<ul>` et `<li>` : une liste à puces et ses lignes
+- `@for` : répète la ligne pour chaque contact
+- `track contact.id` : aide Angular à reconnaître chaque contact
+- `@empty` : ce qui s'affiche si la liste est vide
+
+Tester : enregistrer les deux fichiers. Si `ng serve` tourne, la page se met à jour toute
+seule et affiche Alice et Paul sous le titre.
+
+### Pas suivants
+
+- Pas 3 : relier Angular à l'API
+- Pas 4 : les vrais contacts, lus dans la base
+
+## 9. Étapes suivantes
+
 - Ajouter le service Node.js : tableau de bord et export CSV
