@@ -18,8 +18,10 @@
 <p>{{ message() }}</p>
 
 <!-- affiche une ligne pour chaque contact -->
+ <!-- recherche -->
+<label>Rechercher <input type="search" [(ngModel)]="recherche" /></label>
 <ul>
-  @for (contact of contacts(); track contact.id) {
+  @for (contact of contactsTrouves(); track contact.id) {
     <li>
       {{ contact.nom }} : {{ contact.email }}
       <button type="button" (click)="supprimer(contact)">Supprimer</button>

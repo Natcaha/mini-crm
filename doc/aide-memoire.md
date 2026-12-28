@@ -55,9 +55,10 @@ Navigateur  →  Angular (4200)  →  API C# (5000)  →  PostgreSQL (5432)
 - [9. Ajout d'un contact depuis la page](#9-ajout-dun-contact-depuis-la-page)
 - [10. Suppression d'un contact](#10-suppression-dun-contact)
 - [11. Modification d'un contact](#11-modification-dun-contact)
-- [12. Enregistrer sur GitHub](#12-enregistrer-sur-github)
-- [13. En cas de problème](#13-en-cas-de-problème)
-- [14. Étapes suivantes](#14-étapes-suivantes)
+- [12. Recherche d'un contact](#12-recherche-dun-contact)
+- [13. Enregistrer sur GitHub](#13-enregistrer-sur-github)
+- [14. En cas de problème](#14-en-cas-de-problème)
+- [15. Étapes suivantes](#15-étapes-suivantes)
 
 ## 1. Installation d'Angular
 
@@ -1293,7 +1294,69 @@ Tester sur http://localhost:4200 :
 | `Modifier`, changer le nom, `Enregistrer`     | `... est modifié`, la liste change sans F5     |
 | `Modifier`, mettre l'e-mail d'un autre contact | `Erreur : Cet e-mail existe déjà`             |
 
-## 12. Enregistrer sur GitHub
+## 12. Recherche d'un contact
+
+On tape un mot, et la liste garde seulement les contacts qui le contiennent. Tout se passe dans
+la page : l'API ne change pas.
+
+**1.** Dans `app.ts`, ajouter `computed` à la ligne `import` :
+
+```ts
+import { Component, computed, inject, signal } from '@angular/core';
+```
+
+**2.** Dans `app.ts`, au-dessus de `constructor()` :
+
+```ts
+// Ce qui est tapé dans la recherche
+protected readonly recherche = signal('');
+
+// Les contacts qui correspondent à la recherche
+protected readonly contactsTrouves = computed(() => {
+  // Enlève les espaces autour et met en minuscules
+  const mot = this.recherche().trim().toLowerCase();
+  // Garde les contacts qui ont ce mot dans le nom ou dans l'e-mail
+  return this.contacts().filter(
+    (c) => c.nom.toLowerCase().includes(mot) || c.email.toLowerCase().includes(mot),
+  );
+});
+```
+
+**3.** Dans `app.html`, juste au-dessus de `<ul>` :
+
+```html
+<!-- recherche -->
+<label>Rechercher <input type="search" [(ngModel)]="recherche" /></label>
+```
+
+**4.** Dans `app.html`, dans la ligne `@for`, remplacer `contacts()` par `contactsTrouves()` :
+
+<!-- prettier-ignore -->
+```html
+@for (contact of contactsTrouves(); track contact.id) {
+```
+
+- `computed` : une valeur calculée. Elle se refait toute seule quand la recherche ou la liste
+  change
+- `trim()` : enlève les espaces au début et à la fin
+- `toLowerCase()` : met en minuscules, pour que `ALICE` trouve `Alice`
+- `includes(mot)` : vrai si le texte contient le mot
+- `||` : veut dire « ou »
+
+`contacts` garde toujours tous les contacts. `contactsTrouves` contient seulement ceux qu'on
+cherche.
+
+Tester sur http://localhost:4200 :
+
+| On tape              | Résultat                |
+| -------------------- | ----------------------- |
+| `ALI`                | seulement Alice         |
+| `xyz`                | `Aucun contact`         |
+| rien (la case vide)  | tous les contacts       |
+
+Les accents comptent : `zoe` ne trouve pas `Zoé`.
+
+## 13. Enregistrer sur GitHub
 
 ```bash
 cd ~/projet/creatio/angular        # va dans le dossier du dépôt git
@@ -1305,7 +1368,7 @@ git push                           # les envoie sur GitHub
 
 Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichier.
 
-## 13. En cas de problème
+## 14. En cas de problème
 
 | Message ou problème | Solution |
 | --- | --- |
@@ -1333,7 +1396,7 @@ Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichi
 | HTML | `<!-- texte -->` |
 | JSON | interdit |
 
-## 14. Étapes suivantes
+## 15. Étapes suivantes
 
 - Gérer les opportunités
 - Ajouter le service Node.js : tableau de bord et export CSV

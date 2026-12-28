@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component ,computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterOutlet } from '@angular/router';
+
 
 // La forme d'un contact, comme dans l'API
 interface Contact {
@@ -34,6 +35,16 @@ export class App {
   // Ce qui est tapé dans le formulaire
   protected readonly nom = signal('');
   protected readonly email = signal('');
+  // Ce qui est tapé dans la recherche
+protected readonly recherche = signal('');
+
+// Les contacts qui correspondent à la recherche
+protected readonly contactsTrouves = computed(() => {
+  const mot = this.recherche().trim().toLowerCase();
+  return this.contacts().filter(
+    (c) => c.nom.toLowerCase().includes(mot) || c.email.toLowerCase().includes(mot),
+  );
+});
   // Le contact qu'on modifie, ou null si on ajoute
 protected readonly enCours = signal<Contact | null>(null);
 
