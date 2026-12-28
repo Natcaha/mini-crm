@@ -15,7 +15,10 @@
 <!-- affiche une ligne pour chaque contact -->
 <ul>
   @for (contact of contacts(); track contact.id) {
-    <li>{{ contact.nom }} : {{ contact.email }}</li>
+    <li>
+      {{ contact.nom }} : {{ contact.email }}
+      <button type="button" (click)="supprimer(contact)">Supprimer</button>
+    </li>
   } @empty {
     <li>Aucun contact</li>
   }

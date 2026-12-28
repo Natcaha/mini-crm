@@ -50,13 +50,25 @@ export class App {
   protected ajouter() {
     const nouveau = { nom: this.nom(), email: this.email() };
     this.http.post<Contact>('/api/contacts', nouveau).subscribe({
- next: (contact) => {
-  this.message.set(`${contact.nom} est ajouté`);
-  this.contacts.update((liste) => [...liste, contact]);
-  this.nom.set('');
-  this.email.set('');
-},
-  error: (e) => this.message.set(`Erreur : ${e.error}`),
-});
+      next: (contact) => {
+        this.message.set(`${contact.nom} est ajouté`);
+        this.contacts.update((liste) => [...liste, contact]);
+        this.nom.set('');
+        this.email.set('');
+      },
+      error: (e) => this.message.set(`Erreur : ${e.error}`),
+    });
+  }
+  // S'exécute quand on clique sur Supprimer
+  protected supprimer(contact: Contact) {
+    if (!confirm(`Supprimer ${contact.nom} ?`)) return;
+
+    this.http.delete(`/api/contacts/${contact.id}`).subscribe({
+      next: () => {
+        this.message.set(`${contact.nom} est supprimé`);
+        this.contacts.update((liste) => liste.filter((c) => c.id !== contact.id));
+      },
+      error: (e) => this.message.set(`Erreur : ${e.error}`),
+    });
   }
 }

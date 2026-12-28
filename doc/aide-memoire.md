@@ -53,7 +53,7 @@ Navigateur  →  Angular (4200)  →  API C# (5000)  →  PostgreSQL (5432)
 - [7. Liaison de l'API à PostgreSQL](#7-liaison-de-lapi-à-postgresql)
 - [8. Affichage des contacts dans Angular](#8-affichage-des-contacts-dans-angular)
 - [9. Ajout d'un contact depuis la page](#9-ajout-dun-contact-depuis-la-page)
-- [10. Suppression d'un contact (en cours)](#10-suppression-dun-contact-en-cours)
+- [10. Suppression d'un contact](#10-suppression-dun-contact)
 - [11. Enregistrer sur GitHub](#11-enregistrer-sur-github)
 - [12. En cas de problème](#12-en-cas-de-problème)
 - [13. Étapes suivantes](#13-étapes-suivantes)
@@ -1027,7 +1027,7 @@ Tester sur http://localhost:4200 :
 Le nouveau contact se met en bas de la liste. Après F5, il peut changer de place, car l'API
 trie par nom (`ORDER BY nom`).
 
-## 10. Suppression d'un contact (en cours)
+## 10. Suppression d'un contact
 
 ### Suppression, pas 1 : l'API sait supprimer un contact
 
@@ -1079,9 +1079,53 @@ curl -i -X DELETE http://localhost:5000/api/contacts/NUMERO
 La première fois, l'API répond `204 No Content`. La même commande une deuxième fois répond
 `404` et `"Contact introuvable"`.
 
-### Suppression, pas suivant
+### Suppression, pas 2 : un bouton « Supprimer » dans la page
 
-- Pas 2 : un bouton « Supprimer » dans la page, et la liste se met à jour
+**1.** Dans `app.ts`, après la fonction `ajouter()` et avant la toute dernière `}` :
+
+```ts
+// S'exécute quand on clique sur Supprimer
+protected supprimer(contact: Contact) {
+  // Demande confirmation. Si on annule, on s'arrête là
+  if (!confirm(`Supprimer ${contact.nom} ?`)) return;
+
+  // Demande à l'API de supprimer ce contact
+  this.http.delete(`/api/contacts/${contact.id}`).subscribe({
+    next: () => {
+      this.message.set(`${contact.nom} est supprimé`);
+      // Garde tous les contacts, sauf celui qu'on vient de supprimer
+      this.contacts.update((liste) => liste.filter((c) => c.id !== contact.id));
+    },
+    error: (e) => this.message.set(`Erreur : ${e.error}`),
+  });
+}
+```
+
+**2.** Dans `app.html`, dans la liste, un bouton à côté de chaque contact :
+
+<!-- prettier-ignore -->
+```html
+<li>
+  {{ contact.nom }} : {{ contact.email }}
+  <button type="button" (click)="supprimer(contact)">Supprimer</button>
+</li>
+```
+
+- `(click)="supprimer(contact)"` : quand on clique, lance la fonction avec ce contact
+- `confirm(...)` : ouvre une petite fenêtre avec OK et Annuler
+- `!` : veut dire « non ». `return` : sort de la fonction
+- `http.delete` : demande une suppression à l'API
+- `${contact.id}` : met le numéro du contact dans l'adresse
+- `next: () =>` : parenthèses vides, car l'API ne renvoie rien (204)
+- `filter` : garde seulement les contacts qui respectent la condition
+- `!==` : différent de
+
+Tester sur http://localhost:4200, avec un contact d'essai :
+
+| On fait                    | Résultat                                                |
+| -------------------------- | ------------------------------------------------------- |
+| `Supprimer`, puis Annuler  | rien ne change                                          |
+| `Supprimer`, puis OK       | `... est supprimé`, le contact quitte la liste sans F5  |
 
 ## 11. Enregistrer sur GitHub
 
