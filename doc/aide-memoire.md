@@ -942,9 +942,47 @@ ne se voit tant que `app.html` ne les affiche pas.
 Tester sur http://localhost:4200 : taper un nom et un e-mail, puis cliquer sur `Ajouter`.
 La page affiche `Prêt à envoyer : ...`.
 
-### Ajout, pas suivants
+### Ajout, pas 3 : le formulaire envoie le contact à l'API
 
-- Pas 3 : le formulaire envoie le contact à l'API
+Dans `app.ts`, seule la fonction `ajouter()` change. Le message « Prêt à envoyer » est remplacé
+par l'envoi :
+
+```ts
+// S'exécute quand on clique sur Ajouter
+protected ajouter() {
+  // Le contact à envoyer, avec ce qui est tapé dans le formulaire
+  const nouveau = { nom: this.nom(), email: this.email() };
+
+  // Envoie le contact à l'API, puis affiche sa réponse
+  this.http.post<Contact>('/api/contacts', nouveau).subscribe({
+    next: (contact) => this.message.set(`${contact.nom} est ajouté`),
+    error: (e) => this.message.set(`Erreur : ${e.error}`),
+  });
+}
+```
+
+- `this.nom()` : lit ce qui est tapé dans la case Nom
+- `http.post` : envoie des données. `http.get` sert à les lire
+- `<Contact>` : l'API répond avec un contact
+- `.subscribe` : lance l'envoi et attend la réponse
+- `next` : ce qu'on fait si ça marche
+- `error` : ce qu'on fait si ça échoue. `e.error` est le message écrit par l'API
+- `` ` `` est l'accent grave (AltGr + 7, puis espace), pas l'apostrophe `'`
+
+C'est la même demande que la commande `curl` du pas 1, mais faite par la page.
+
+Tester sur http://localhost:4200, avec l'API et `ng serve` lancés :
+
+| On tape                            | La page affiche                   |
+| ---------------------------------- | --------------------------------- |
+| un nouveau nom et un nouvel e-mail | `... est ajouté`                  |
+| encore le même e-mail              | `Erreur : Cet e-mail existe déjà` |
+
+Le nouveau contact n'apparaît pas tout de suite dans la liste : appuyer sur F5 pour le voir.
+Ce sera réglé au pas 4.
+
+### Ajout, pas suivant
+
 - Pas 4 : la liste se met à jour
 
 ## 10. Enregistrer sur GitHub

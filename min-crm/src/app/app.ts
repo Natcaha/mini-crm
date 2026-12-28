@@ -48,6 +48,10 @@ export class App {
 
   // S'exécute quand on clique sur Ajouter
   protected ajouter() {
-    this.message.set(`Prêt à envoyer : ${this.nom()} (${this.email()})`);
+    const nouveau = { nom: this.nom(), email: this.email() };
+    this.http.post<Contact>('/api/contacts', nouveau).subscribe({
+  next: (contact) => this.message.set(`${contact.nom} est ajouté`),
+  error: (e) => this.message.set(`Erreur : ${e.error}`),
+});
   }
 }
