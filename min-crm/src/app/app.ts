@@ -12,7 +12,14 @@ interface Contact {
   telephone: string | null;
   societe: string | null;
 }
-
+// La forme d'une opportunité, comme dans l'API
+interface Opportunite {
+  id: number;
+  contactId: number;
+  titre: string;
+  montant: number;
+  etape: string;
+}
 @Component({
   imports: [RouterOutlet, FormsModule],
   selector: 'app-root',
@@ -37,6 +44,20 @@ export class App {
   protected readonly email = signal('');
   // Ce qui est tapé dans la recherche
 protected readonly recherche = signal('');
+// Le contact choisi, ou null si aucun
+protected readonly choisi = signal<Contact | null>(null);
+
+// Les opportunités du contact choisi
+protected readonly opportunites = signal<Opportunite[]>([]);
+// S'exécute quand on clique sur Opportunités
+protected voirOpportunites(contact: Contact) {
+  this.choisi.set(contact);
+  this.opportunites.set([]);
+  this.http.get<Opportunite[]>(`/api/contacts/${contact.id}/opportunites`).subscribe({
+    next: (liste) => this.opportunites.set(liste),
+    error: () => this.message.set('Impossible de charger les opportunités'),
+  });
+}
 
 // Les contacts qui correspondent à la recherche
 protected readonly contactsTrouves = computed(() => {
@@ -83,6 +104,7 @@ protected readonly enCours = signal<Contact | null>(null);
       },
       error: (e) => this.message.set(`Erreur : ${e.error}`),
     });
+    if (this.choisi()?.id === contact.id) this.choisi.set(null);
   }
   // S'exécute quand on clique sur Modifier
 protected modifier(contact: Contact) {

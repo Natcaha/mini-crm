@@ -1502,9 +1502,100 @@ curl http://localhost:5000/api/contacts/1/opportunites
 Un montant de 10 milliards ou plus donne une erreur 500 : la colonne `numeric(12,2)` n'a pas la
 place.
 
-### Opportunités, pas suivants
+### Opportunités, pas 3 : la page affiche les opportunités du contact choisi
 
-- Pas 3 : la page affiche les opportunités du contact choisi
+Un clic sur `Opportunités` retient le contact choisi, demande ses opportunités à l'API, puis
+les affiche sous la liste.
+
+**1.** Dans `app.ts`, au-dessus de `@Component({` :
+
+```ts
+// La forme d'une opportunité, comme dans l'API
+interface Opportunite {
+  id: number;
+  contactId: number;
+  titre: string;
+  montant: number;
+  etape: string;
+}
+```
+
+**2.** Dans `app.ts`, au-dessus de `constructor()` :
+
+```ts
+// Le contact choisi, ou null si aucun
+protected readonly choisi = signal<Contact | null>(null);
+
+// Les opportunités du contact choisi
+protected readonly opportunites = signal<Opportunite[]>([]);
+```
+
+**3.** Dans `app.ts`, avant la toute dernière `}` :
+
+```ts
+// S'exécute quand on clique sur Opportunités
+protected voirOpportunites(contact: Contact) {
+  this.choisi.set(contact);
+  // Vide l'ancienne liste avant de charger la nouvelle
+  this.opportunites.set([]);
+  this.http.get<Opportunite[]>(`/api/contacts/${contact.id}/opportunites`).subscribe({
+    next: (liste) => this.opportunites.set(liste),
+    error: () => this.message.set('Impossible de charger les opportunités'),
+  });
+}
+```
+
+**4.** Dans `app.ts`, fonction `supprimer()`, à l'intérieur de `next`, une ligne de plus :
+
+```ts
+next: () => {
+  this.message.set(`${contact.nom} est supprimé`);
+  this.contacts.update((liste) => liste.filter((c) => c.id !== contact.id));
+  // Si c'était le contact choisi, ferme ses opportunités
+  if (this.choisi()?.id === contact.id) this.choisi.set(null);
+},
+```
+
+**5.** Dans `app.html`, à côté du bouton `Modifier` :
+
+```html
+<button type="button" (click)="voirOpportunites(contact)">Opportunités</button>
+```
+
+**6.** Dans `app.html`, entre `</ul>` et `<router-outlet />` :
+
+<!-- prettier-ignore -->
+```html
+<!-- les opportunités du contact choisi -->
+@if (choisi(); as contact) {
+  <h2>Opportunités de {{ contact.nom }}</h2>
+  <ul>
+    @for (o of opportunites(); track o.id) {
+      <li>{{ o.titre }} : {{ o.montant }} ({{ o.etape }})</li>
+    } @empty {
+      <li>Aucune opportunité</li>
+    }
+  </ul>
+  <button type="button" (click)="choisi.set(null)">Fermer</button>
+}
+```
+
+- `@if (choisi(); as contact)` : si un contact est choisi, l'appelle `contact` dans ce bloc
+- `?.` : lit `id` seulement s'il y a un contact choisi, sinon pas d'erreur
+- `choisi.set(null)` : plus de contact choisi, le bloc se ferme
+- Ce qui est dans `next` se fait seulement si l'API a réussi. Ce qui est après `subscribe`
+  se fait tout de suite, sans attendre la réponse
+
+Tester sur http://localhost:4200 :
+
+| On fait                                | Résultat                      |
+| -------------------------------------- | ----------------------------- |
+| `Opportunités` à côté d'Alice          | ses opportunités s'affichent  |
+| `Opportunités` à côté d'un autre contact | sa liste, ou `Aucune opportunité` |
+| `Fermer`                               | le bloc disparaît             |
+
+### Opportunités, pas suivant
+
 - Pas 4 : un formulaire pour en ajouter
 
 ## 14. Enregistrer sur GitHub

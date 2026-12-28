@@ -26,9 +26,22 @@
       {{ contact.nom }} : {{ contact.email }}
       <button type="button" (click)="supprimer(contact)">Supprimer</button>
       <button type="button" (click)="modifier(contact)">Modifier</button>
+      <button type="button" (click)="voirOpportunites(contact)">Opportunités</button>
     </li>
   } @empty {
     <li>Aucun contact</li>
   }
 </ul>
+<!-- les opportunités du contact choisi -->
+@if (choisi(); as contact) {
+  <h2>Opportunités de {{ contact.nom }}</h2>
+  <ul>
+    @for (o of opportunites(); track o.id) {
+      <li>{{ o.titre }} : {{ o.montant }} ({{ o.etape }})</li>
+    } @empty {
+      <li>Aucune opportunité</li>
+    }
+  </ul>
+  <button type="button" (click)="choisi.set(null)">Fermer</button>
+}
 <router-outlet />
