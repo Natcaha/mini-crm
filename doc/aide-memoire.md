@@ -1432,9 +1432,78 @@ curl http://localhost:5000/api/contacts/1/opportunites
 
 L'API affiche l'opportunité `Site web`. Pour un contact sans opportunité, elle répond `[]`.
 
+### Opportunités, pas 2 : l'API sait ajouter une opportunité
+
+**1.** Tout à la fin de `Program.cs`, avec les autres `record` :
+
+```csharp
+// Une opportunité à ajouter : sans Id ni Etape, car PostgreSQL les remplit
+record NouvelleOpportunite(string Titre, decimal Montant);
+```
+
+**2.** Dans `Program.cs`, après la route du pas 1 et avant `app.Run();` :
+
+```csharp
+// Ajoute une opportunité à un contact
+// id : le contact (dans l'adresse). o : le titre et le montant (dans le JSON envoyé)
+app.MapPost("/api/contacts/{id}/opportunites", async (int id, NouvelleOpportunite o, NpgsqlDataSource db) =>
+{
+    // Refuse un titre vide ou un montant négatif
+    if (string.IsNullOrWhiteSpace(o.Titre))
+        return Results.BadRequest("Le titre est obligatoire");
+    if (o.Montant < 0)
+        return Results.BadRequest("Le montant ne peut pas être négatif");
+
+    // RETURNING : PostgreSQL renvoie le numéro et l'étape de la nouvelle ligne
+    await using var cmd = db.CreateCommand(
+        "INSERT INTO opportunites (contact_id, titre, montant) VALUES ($1, $2, $3) RETURNING id, etape");
+    cmd.Parameters.AddWithValue(id);
+    cmd.Parameters.AddWithValue(o.Titre);
+    cmd.Parameters.AddWithValue(o.Montant);
+
+    try
+    {
+        // Lit la ligne renvoyée : 0 = id, 1 = etape
+        await using var lecteur = await cmd.ExecuteReaderAsync();
+        await lecteur.ReadAsync();
+        var nouvelle = new Opportunite(lecteur.GetInt32(0), id, o.Titre, o.Montant, lecteur.GetString(1));
+        return Results.Created($"/api/contacts/{id}/opportunites", nouvelle);
+    }
+    catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+    {
+        // contact_id ne correspond à aucun contact
+        return Results.NotFound("Contact introuvable");
+    }
+});
+```
+
+- `ExecuteReaderAsync` : sert à lire plusieurs valeurs. `ExecuteScalarAsync` n'en lit qu'une
+- `ForeignKeyViolation` : PostgreSQL refuse, car le contact n'existe pas
+
+Les réponses de l'API :
+
+| Code | Sens                                        |
+| ---- | ------------------------------------------- |
+| 201  | l'opportunité est ajoutée                   |
+| 400  | le titre est vide ou le montant est négatif |
+| 404  | ce contact n'existe pas                     |
+
+Tester : redémarrer l'API, car c'est une nouvelle route, et attendre `Now listening on`. Puis,
+dans un autre terminal :
+
+```bash
+# ajoute une opportunité au contact 1. En JSON, 300,50 s'écrit avec un point : 300.50
+curl -i -X POST http://localhost:5000/api/contacts/1/opportunites -H "Content-Type: application/json" -d '{"titre":"Logo","montant":300.50}'
+
+# affiche les opportunités du contact 1
+curl http://localhost:5000/api/contacts/1/opportunites
+```
+
+Un montant de 10 milliards ou plus donne une erreur 500 : la colonne `numeric(12,2)` n'a pas la
+place.
+
 ### Opportunités, pas suivants
 
-- Pas 2 : l'API sait ajouter une opportunité
 - Pas 3 : la page affiche les opportunités du contact choisi
 - Pas 4 : un formulaire pour en ajouter
 

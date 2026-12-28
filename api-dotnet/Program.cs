@@ -151,6 +151,32 @@ app.MapGet("/api/contacts/{id}/opportunites", async (int id, NpgsqlDataSource db
 
     return opportunites;
 });
+// Ajoute une opportunité à un contact
+app.MapPost("/api/contacts/{id}/opportunites", async (int id, NouvelleOpportunite o, NpgsqlDataSource db) =>
+{
+    if (string.IsNullOrWhiteSpace(o.Titre))
+        return Results.BadRequest("Le titre est obligatoire");
+    if (o.Montant < 0)
+        return Results.BadRequest("Le montant ne peut pas être négatif");
+
+    await using var cmd = db.CreateCommand(
+        "INSERT INTO opportunites (contact_id, titre, montant) VALUES ($1, $2, $3) RETURNING id, etape");
+    cmd.Parameters.AddWithValue(id);
+    cmd.Parameters.AddWithValue(o.Titre);
+    cmd.Parameters.AddWithValue(o.Montant);
+
+    try
+    {
+        await using var lecteur = await cmd.ExecuteReaderAsync();
+        await lecteur.ReadAsync();
+        var nouvelle = new Opportunite(lecteur.GetInt32(0), id, o.Titre, o.Montant, lecteur.GetString(1));
+        return Results.Created($"/api/contacts/{id}/opportunites", nouvelle);
+    }
+    catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+    {
+        return Results.NotFound("Contact introuvable");
+    }
+});
 //4
 //démarre l'API
 app.Run();
@@ -166,3 +192,5 @@ record Contact(int Id, string Nom, string Email, string? Telephone, string? Soci
 record NouveauContact(string Nom, string Email, string? Telephone, string? Societe);
 // La forme d'une opportunité
 record Opportunite(int Id, int ContactId, string Titre, decimal Montant, string Etape);
+// Une opportunité à ajouter : sans Id ni Etape, car PostgreSQL les remplit
+record NouvelleOpportunite(string Titre, decimal Montant);
