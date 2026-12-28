@@ -1,7 +1,6 @@
 # Mini-CRM
 
 Application simple pour gérer des contacts et leurs opportunités de vente.
-Projet à réaliser.
 
 ## Fonctionnalités
 
@@ -12,8 +11,7 @@ Projet à réaliser.
 ## Technologies
 
 - **Angular** : interface
-- **C# / .NET** : API principale (contacts et opportunités)
-- **JavaScript / Node.js** : tableau de bord et export CSV
+- **C# / .NET** : API (contacts, opportunités, tableau de bord et export CSV)
 - **PostgreSQL** : base de données
 
 ## Base de données
@@ -24,10 +22,29 @@ Projet à réaliser.
 Un contact peut avoir plusieurs opportunités.
 Étapes possibles : nouveau, en_cours, gagne, perdu.
 
-## Lancement prévu
+## Lancement
+
+Il faut Node.js 24, Angular CLI, .NET 10 et PostgreSQL. L'installation et la création de la base
+sont expliquées dans [l'aide-mémoire](../doc/aide-memoire.md).
 
 ```bash
-docker compose up --build
+# terminal 1 : l'API
+cd api-dotnet
+dotnet run --urls http://localhost:5000
 ```
 
-Puis ouvrir http://localhost:4200
+```bash
+# terminal 2 : la page
+cd min-crm
+npm install      # la première fois seulement
+ng serve
+```
+
+Puis ouvrir http://localhost:4200.
+
+## Tests
+
+```bash
+cd min-crm
+ng test --watch=false
+```

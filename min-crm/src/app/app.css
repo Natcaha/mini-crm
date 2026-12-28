@@ -1,0 +1,128 @@
+/* La page : centrée, pas trop large */
+main {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 1rem;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color: #1f2933;
+}
+
+/* Un cadre blanc pour chaque partie */
+section {
+  margin-bottom: 1rem;
+  padding: 1rem;
+  background: white;
+  border: 1px solid #d5dbe1;
+  border-radius: 8px;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+/* Les cases et les boutons sur une ligne, qui passent à la ligne si besoin */
+form,
+.outils {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.outils {
+  justify-content: space-between;
+}
+
+label {
+  display: grid;
+  font-size: 0.9rem;
+}
+
+input,
+select,
+button {
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  border: 1px solid #7b8794;
+  border-radius: 6px;
+}
+
+/* Les boutons */
+button {
+  color: white;
+  background: #1f5fa8;
+  border-color: #1f5fa8;
+  cursor: pointer;
+}
+
+button.discret {
+  color: #1f2933;
+  background: white;
+  border-color: #7b8794;
+}
+
+button.danger {
+  color: #a61b1b;
+  background: white;
+  border-color: #a61b1b;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Les listes de contacts et d'opportunités */
+.liste {
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.liste li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.6rem 0;
+  border-top: 1px solid #e4e7eb;
+}
+
+/* Le texte prend la place libre et pousse les boutons à droite */
+.infos {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Le tableau de bord */
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.4rem;
+  text-align: left;
+  border-bottom: 1px solid #e4e7eb;
+}
+
+.nombre {
+  text-align: right;
+}
+
+/* Les messages */
+.message {
+  min-height: 1.5rem;
+  font-weight: 600;
+}
+
+.erreur {
+  padding: 0.75rem;
+  color: #a61b1b;
+  background: #fdecec;
+  border-radius: 6px;
+}

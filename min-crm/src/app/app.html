@@ -1,61 +1,127 @@
-<h1>{{ title() }}</h1>
-<!-- affiche le message seulement s'il y a une erreur -->
-@if (erreur()) {
-  <p>{{ erreur() }}</p>
-}
+<main>
+  <h1>{{ title() }}</h1>
 
-<!-- formulaire d'ajout -->
-<form (ngSubmit)="enregistrer()">
-  <label>Nom <input name="nom" [(ngModel)]="nom" /></label>
-  <label>E-mail <input name="email" type="email" [(ngModel)]="email" /></label>
-  <button type="submit" [disabled]="!nom() || !email()">
-    {{ enCours() ? 'Enregistrer' : 'Ajouter' }}
-  </button>
-  @if (enCours()) {
-    <button type="button" (click)="annuler()">Annuler</button>
+  <!-- affiche le message seulement s'il y a une erreur -->
+  @if (erreur()) {
+    <p class="erreur" role="alert">{{ erreur() }}</p>
   }
-</form>
-<p>{{ message() }}</p>
 
-<!-- recherche -->
-<label>Rechercher <input type="search" [(ngModel)]="recherche" /></label>
-
-<!-- affiche une ligne pour chaque contact -->
-<ul>
-  @for (contact of contactsTrouves(); track contact.id) {
-    <li>
-      {{ contact.nom }} : {{ contact.email }}
-      <button type="button" (click)="supprimer(contact)">Supprimer</button>
-      <button type="button" (click)="modifier(contact)">Modifier</button>
-      <button type="button" (click)="voirOpportunites(contact)">Opportunités</button>
-    </li>
-  } @empty {
-    <li>Aucun contact</li>
-  }
-</ul>
-<!-- les opportunités du contact choisi -->
-@if (choisi(); as contact) {
-  <h2>Opportunités de {{ contact.nom }}</h2>
-  <ul>
-    @for (o of opportunites(); track o.id) {
-      <li>
-        {{ o.titre }} : {{ o.montant }}
-        <select aria-label="Étape" [ngModel]="o.etape" (ngModelChange)="changerEtape(o, $event)">
-          @for (e of etapes; track e.valeur) {
-            <option [value]="e.valeur">{{ e.nom }}</option>
+  <!-- le tableau de bord -->
+  @if (tableau(); as t) {
+    <section>
+      <h2>Tableau de bord</h2>
+      <p>Nombre de contacts : {{ t.contacts }}</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Étape</th>
+            <th class="nombre">Opportunités</th>
+            <th class="nombre">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (ligne of lignesTableau(); track ligne.nom) {
+            <tr>
+              <td>{{ ligne.nom }}</td>
+              <td class="nombre">{{ ligne.nombre }}</td>
+              <td class="nombre">{{ ecrireMontant(ligne.total) }}</td>
+            </tr>
           }
-        </select>
-        <button type="button" (click)="supprimerOpportunite(o)">Supprimer</button>
-      </li>
-    } @empty {
-      <li>Aucune opportunité</li>
-    }
-  </ul>
-  <button type="button" (click)="choisi.set(null)">Fermer</button>
-  <form (ngSubmit)="ajouterOpportunite()">
-    <label>Titre <input name="titre" [(ngModel)]="titre" /></label>
-    <label>Montant <input name="montant" type="number" step="0.01" [(ngModel)]="montant" /></label>
-    <button type="submit" [disabled]="!titre() || montant() === null">Ajouter l'opportunité</button>
-  </form>
-}
+        </tbody>
+      </table>
+    </section>
+  }
+
+  <!-- formulaire d'ajout et de modification -->
+  <section>
+    <h2>{{ enCours() ? 'Modifier le contact' : 'Ajouter un contact' }}</h2>
+    <form (ngSubmit)="enregistrer()">
+      <label>Nom <input name="nom" [(ngModel)]="nom" /></label>
+      <label>E-mail <input name="email" type="email" [(ngModel)]="email" /></label>
+      <label>Téléphone <input name="telephone" type="tel" [(ngModel)]="telephone" /></label>
+      <label>Société <input name="societe" [(ngModel)]="societe" /></label>
+      <button type="submit" [disabled]="!nom().trim() || !email().trim()">
+        {{ enCours() ? 'Enregistrer' : 'Ajouter' }}
+      </button>
+      @if (enCours()) {
+        <button type="button" class="discret" (click)="annuler()">Annuler</button>
+      }
+    </form>
+  </section>
+
+  <!-- le résultat de la dernière action -->
+  <p class="message" role="status">{{ message() }}</p>
+
+  <section>
+    <h2>Contacts</h2>
+    <div class="outils">
+      <!-- recherche -->
+      <label>Rechercher <input type="search" [(ngModel)]="recherche" /></label>
+      <!-- télécharge le fichier contacts.csv -->
+      <a href="/api/contacts/export" download="contacts.csv">Exporter en CSV</a>
+    </div>
+
+    <!-- affiche une ligne pour chaque contact -->
+    <ul class="liste">
+      @for (contact of contactsTrouves(); track contact.id) {
+        <li>
+          <span class="infos">
+            <strong>{{ contact.nom }}</strong> : {{ contact.email }}
+            @if (contact.telephone) {
+              · {{ contact.telephone }}
+            }
+            @if (contact.societe) {
+              · {{ contact.societe }}
+            }
+          </span>
+          <button type="button" (click)="voirOpportunites(contact)">Opportunités</button>
+          <button type="button" class="discret" (click)="modifier(contact)">Modifier</button>
+          <button type="button" class="danger" (click)="supprimer(contact)">Supprimer</button>
+        </li>
+      } @empty {
+        <li>Aucun contact</li>
+      }
+    </ul>
+  </section>
+
+  <!-- les opportunités du contact choisi -->
+  @if (choisi(); as contact) {
+    <section>
+      <h2>Opportunités de {{ contact.nom }}</h2>
+      <ul class="liste">
+        @for (o of opportunites(); track o.id) {
+          <li>
+            <span class="infos">
+              <strong>{{ o.titre }}</strong> : {{ ecrireMontant(o.montant) }}
+            </span>
+            <select
+              aria-label="Étape"
+              [ngModel]="o.etape"
+              (ngModelChange)="changerEtape(o, $event)"
+            >
+              @for (e of etapes; track e.valeur) {
+                <option [value]="e.valeur">{{ e.nom }}</option>
+              }
+            </select>
+            <button type="button" class="danger" (click)="supprimerOpportunite(o)">
+              Supprimer
+            </button>
+          </li>
+        } @empty {
+          <li>Aucune opportunité</li>
+        }
+      </ul>
+      <form (ngSubmit)="ajouterOpportunite()">
+        <label>Titre <input name="titre" [(ngModel)]="titre" /></label>
+        <label>
+          Montant <input name="montant" type="number" step="0.01" [(ngModel)]="montant" />
+        </label>
+        <button type="submit" [disabled]="!titre().trim() || montant() === null">
+          Ajouter l'opportunité
+        </button>
+        <button type="button" class="discret" (click)="choisi.set(null)">Fermer</button>
+      </form>
+    </section>
+  }
+</main>
 <router-outlet />

@@ -1,4 +1,5 @@
 //C'est le fichier principal de votre API, celui que dotnet run exécute. Une API est un programme qui attend des demandes et y répond
+using System.Text;
 using Npgsql;
 // on 4 partie
 //1
@@ -25,10 +26,6 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
 //3
 //crée une route : une adresse et sa réponse
 
@@ -158,6 +155,9 @@ app.MapPost("/api/contacts/{id}/opportunites", async (int id, NouvelleOpportunit
         return Results.BadRequest("Le titre est obligatoire");
     if (o.Montant < 0)
         return Results.BadRequest("Le montant ne peut pas être négatif");
+    // La colonne numeric(12,2) n'a pas la place pour 10 milliards ou plus
+    if (o.Montant >= 9_999_999_999.995m)
+        return Results.BadRequest("Le montant est trop grand");
 
     await using var cmd = db.CreateCommand(
         "INSERT INTO opportunites (contact_id, titre, montant) VALUES ($1, $2, $3) RETURNING id, etape");
@@ -208,13 +208,61 @@ app.MapDelete("/api/opportunites/{id}", async (int id, NpgsqlDataSource db) =>
     var lignes = await cmd.ExecuteNonQueryAsync();
     return lignes == 0 ? Results.NotFound("Opportunité introuvable") : Results.NoContent();
 });
+// Le tableau de bord : nombre de contacts, et ventes par étape
+app.MapGet("/api/tableau", async (NpgsqlDataSource db) =>
+{
+    await using var cmdContacts = db.CreateCommand("SELECT COUNT(*) FROM contacts");
+    var contacts = (long)(await cmdContacts.ExecuteScalarAsync())!;
+
+    var etapes = new List<LigneTableau>();
+    await using var cmd = db.CreateCommand(
+        "SELECT etape, COUNT(*), SUM(montant) FROM opportunites GROUP BY etape ORDER BY etape");
+    await using var lecteur = await cmd.ExecuteReaderAsync();
+    while (await lecteur.ReadAsync())
+    {
+        etapes.Add(new LigneTableau(
+            lecteur.GetString(0),
+            lecteur.GetInt64(1),
+            lecteur.GetDecimal(2)));
+    }
+
+    return new Tableau(contacts, etapes);
+});
+
+// Exporte les contacts dans un fichier CSV
+app.MapGet("/api/contacts/export", async (NpgsqlDataSource db) =>
+{
+    // La première ligne : les noms des colonnes
+    var csv = new StringBuilder("Nom;E-mail;Téléphone;Société\r\n");
+
+    await using var cmd = db.CreateCommand(
+        "SELECT nom, email, telephone, societe FROM contacts ORDER BY nom");
+    await using var lecteur = await cmd.ExecuteReaderAsync();
+    while (await lecteur.ReadAsync())
+    {
+        var cases = new List<string>();
+        for (var i = 0; i < 4; i++)
+            cases.Add(CaseCsv(lecteur.IsDBNull(i) ? "" : lecteur.GetString(i)));
+        csv.Append(string.Join(";", cases)).Append("\r\n");
+    }
+
+    // La marque BOM au début aide Excel à bien lire les accents
+    var octets = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray();
+    return Results.File(octets, "text/csv; charset=utf-8", "contacts.csv");
+});
 //4
 //démarre l'API
 app.Run();
 
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
+// Prépare une case du CSV : entre guillemets, avec les guillemets du texte doublés
+static string CaseCsv(string texte)
 {
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
+    // Un texte qui commence par = + - @ serait lu comme une formule par Excel.
+    // On met ' devant, sauf si c'est un numéro de téléphone
+    var formule = texte.Length > 0 && "=+-@\t\r".Contains(texte[0]);
+    var telephone = texte.All(c => char.IsDigit(c) || "+-. ()".Contains(c));
+    if (formule && !telephone) texte = "'" + texte;
+    return "\"" + texte.Replace("\"", "\"\"") + "\"";
 }
 
 // La forme d'un contact
@@ -227,3 +275,7 @@ record Opportunite(int Id, int ContactId, string Titre, decimal Montant, string 
 record NouvelleOpportunite(string Titre, decimal Montant);
 // La nouvelle étape d'une opportunité
 record NouvelleEtape(string Etape);
+// Une ligne du tableau de bord : une étape, son nombre de ventes et leur total
+record LigneTableau(string Etape, long Nombre, decimal Total);
+// Le tableau de bord complet
+record Tableau(long Contacts, List<LigneTableau> Etapes);

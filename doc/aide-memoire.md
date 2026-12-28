@@ -57,9 +57,11 @@ Navigateur  →  Angular (4200)  →  API C# (5000)  →  PostgreSQL (5432)
 - [11. Modification d'un contact](#11-modification-dun-contact)
 - [12. Recherche d'un contact](#12-recherche-dun-contact)
 - [13. Opportunités](#13-opportunités)
-- [14. Enregistrer sur GitHub](#14-enregistrer-sur-github)
-- [15. En cas de problème](#15-en-cas-de-problème)
-- [16. Étapes suivantes](#16-étapes-suivantes)
+- [14. Tableau de bord et export](#14-tableau-de-bord-et-export)
+- [15. Finitions](#15-finitions)
+- [16. Enregistrer sur GitHub](#16-enregistrer-sur-github)
+- [17. En cas de problème](#17-en-cas-de-problème)
+- [18. Pour aller plus loin](#18-pour-aller-plus-loin)
 
 ## 1. Installation d'Angular
 
@@ -1499,8 +1501,8 @@ curl -i -X POST http://localhost:5000/api/contacts/1/opportunites -H "Content-Ty
 curl http://localhost:5000/api/contacts/1/opportunites
 ```
 
-Un montant de 10 milliards ou plus donne une erreur 500 : la colonne `numeric(12,2)` n'a pas la
-place.
+La colonne `numeric(12,2)` n'a pas la place pour 10 milliards ou plus. La partie 15 ajoute un
+message clair pour ce cas.
 
 ### Opportunités, pas 3 : la page affiche les opportunités du contact choisi
 
@@ -1782,7 +1784,255 @@ Tester sur http://localhost:4200, après un clic sur `Opportunités` :
 | choisir `Gagné` dans la liste           | `... : étape changée`, toujours là après F5          |
 | `Supprimer` une opportunité, puis OK    | `... est supprimé`, elle quitte la liste sans F5     |
 
-## 14. Enregistrer sur GitHub
+## 14. Tableau de bord et export
+
+Tout se fait dans l'API C#, sans autre service.
+
+### Tableau de bord, pas 1 : l'API calcule le tableau de bord
+
+**1.** Tout à la fin de `Program.cs`, avec les autres `record` :
+
+```csharp
+// Une ligne du tableau de bord : une étape, son nombre de ventes et leur total
+record LigneTableau(string Etape, long Nombre, decimal Total);
+// Le tableau de bord complet
+record Tableau(long Contacts, List<LigneTableau> Etapes);
+```
+
+**2.** Dans `Program.cs`, avant `app.Run();` :
+
+```csharp
+// Le tableau de bord : nombre de contacts, et ventes par étape
+app.MapGet("/api/tableau", async (NpgsqlDataSource db) =>
+{
+    // Compte les contacts
+    await using var cmdContacts = db.CreateCommand("SELECT COUNT(*) FROM contacts");
+    var contacts = (long)(await cmdContacts.ExecuteScalarAsync())!;
+
+    // GROUP BY etape : un calcul pour chaque étape
+    var etapes = new List<LigneTableau>();
+    await using var cmd = db.CreateCommand(
+        "SELECT etape, COUNT(*), SUM(montant) FROM opportunites GROUP BY etape ORDER BY etape");
+    await using var lecteur = await cmd.ExecuteReaderAsync();
+    while (await lecteur.ReadAsync())
+    {
+        etapes.Add(new LigneTableau(
+            lecteur.GetString(0),       // étape
+            lecteur.GetInt64(1),        // nombre de ventes
+            lecteur.GetDecimal(2)));    // total des montants
+    }
+
+    return new Tableau(contacts, etapes);
+});
+```
+
+- `COUNT(*)` : compte les lignes
+- `SUM(montant)` : additionne les montants
+- `long` et `GetInt64` : un grand nombre entier, car `COUNT` renvoie ce type
+
+Une étape sans opportunité n'apparaît pas dans la réponse.
+
+Tester : redémarrer l'API, car c'est une nouvelle route, et attendre `Now listening on`. Puis,
+dans un autre terminal :
+
+```bash
+# affiche le tableau de bord
+curl http://localhost:5000/api/tableau
+```
+
+Exemple de réponse :
+
+```json
+{"contacts":2,"etapes":[{"etape":"nouveau","nombre":3,"total":8300.50}]}
+```
+
+### Tableau de bord, pas 2 : la page affiche le tableau de bord
+
+**1.** Dans `app.ts`, au-dessus de `@Component({` :
+
+```ts
+// Le tableau de bord, comme dans l'API
+interface Tableau {
+  contacts: number;
+  etapes: { etape: string; nombre: number; total: number }[];
+}
+```
+
+**2.** Dans `app.ts`, sous `etapes = [...]` :
+
+```ts
+// Le tableau de bord, ou null tant qu'il n'est pas chargé
+protected readonly tableau = signal<Tableau | null>(null);
+
+// Une ligne pour chaque étape, même quand elle n'a aucune opportunité
+protected readonly lignesTableau = computed(() =>
+  this.etapes.map((e) => {
+    const ligne = this.tableau()?.etapes.find((l) => l.etape === e.valeur);
+    return { nom: e.nom, nombre: ligne?.nombre ?? 0, total: ligne?.total ?? 0 };
+  }),
+);
+```
+
+**3.** Dans `app.ts`, sous le `constructor`, deux fonctions :
+
+```ts
+// Demande le tableau de bord à l'API
+private chargerTableau() {
+  this.http.get<Tableau>('/api/tableau').subscribe({
+    next: (tableau) => this.tableau.set(tableau),
+    error: () => this.tableau.set(null),
+  });
+}
+
+// Écrit un montant à la française : 1500 devient 1 500,00
+protected ecrireMontant(montant: number) {
+  return montant.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+```
+
+**4.** Appeler `this.chargerTableau();` à la fin du `constructor`, puis dans `next` à chaque
+ajout, suppression ou changement d'étape. Le tableau reste ainsi à jour sans F5.
+
+**5.** Dans `app.html`, au-dessus du formulaire :
+
+<!-- prettier-ignore -->
+```html
+<!-- le tableau de bord -->
+@if (tableau(); as t) {
+  <h2>Tableau de bord</h2>
+  <p>Nombre de contacts : {{ t.contacts }}</p>
+  <table>
+    <thead>
+      <tr><th>Étape</th><th>Opportunités</th><th>Total</th></tr>
+    </thead>
+    <tbody>
+      @for (ligne of lignesTableau(); track ligne.nom) {
+        <tr>
+          <td>{{ ligne.nom }}</td>
+          <td>{{ ligne.nombre }}</td>
+          <td>{{ ecrireMontant(ligne.total) }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
+```
+
+- `find` : cherche le premier élément qui respecte la condition
+- `?? 0` : si la valeur manque, prend 0
+- `<table>`, `<tr>`, `<th>`, `<td>` : un tableau, une ligne, un titre de colonne, une case
+
+### Tableau de bord, pas 3 : l'API exporte les contacts en CSV
+
+Un fichier CSV est un texte avec une ligne par contact. Excel et LibreOffice savent l'ouvrir.
+
+**1.** Tout en haut de `Program.cs` :
+
+```csharp
+using System.Text;
+```
+
+**2.** Dans `Program.cs`, avant `app.Run();` :
+
+```csharp
+// Exporte les contacts dans un fichier CSV
+app.MapGet("/api/contacts/export", async (NpgsqlDataSource db) =>
+{
+    // La première ligne : les noms des colonnes
+    var csv = new StringBuilder("Nom;E-mail;Téléphone;Société\r\n");
+
+    await using var cmd = db.CreateCommand(
+        "SELECT nom, email, telephone, societe FROM contacts ORDER BY nom");
+    await using var lecteur = await cmd.ExecuteReaderAsync();
+    while (await lecteur.ReadAsync())
+    {
+        var cases = new List<string>();
+        for (var i = 0; i < 4; i++)
+            cases.Add(CaseCsv(lecteur.IsDBNull(i) ? "" : lecteur.GetString(i)));
+        csv.Append(string.Join(";", cases)).Append("\r\n");
+    }
+
+    // La marque BOM au début aide Excel à bien lire les accents
+    var octets = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray();
+    return Results.File(octets, "text/csv; charset=utf-8", "contacts.csv");
+});
+```
+
+**3.** Dans `Program.cs`, juste après `app.Run();` et avant les `record` :
+
+```csharp
+// Prépare une case du CSV : entre guillemets, avec les guillemets du texte doublés
+static string CaseCsv(string texte)
+{
+    // Un texte qui commence par = + - @ serait lu comme une formule par Excel.
+    // On met ' devant, sauf si c'est un numéro de téléphone
+    var formule = texte.Length > 0 && "=+-@\t\r".Contains(texte[0]);
+    var telephone = texte.All(c => char.IsDigit(c) || "+-. ()".Contains(c));
+    if (formule && !telephone) texte = "'" + texte;
+    return "\"" + texte.Replace("\"", "\"\"") + "\"";
+}
+```
+
+- `StringBuilder` : construit un long texte, morceau par morceau
+- `\r\n` : passe à la ligne
+- `string.Join(";", cases)` : colle les cases avec `;` entre elles
+- `Results.File` : répond avec un fichier à télécharger
+
+### Tableau de bord, pas 4 : le lien d'export dans la page
+
+Dans `app.html`, à côté de la recherche :
+
+```html
+<!-- télécharge le fichier contacts.csv -->
+<a href="/api/contacts/export" download="contacts.csv">Exporter en CSV</a>
+```
+
+`download` : le navigateur télécharge le fichier au lieu de l'afficher.
+
+Tester : redémarrer l'API, puis cliquer sur `Exporter en CSV` et ouvrir `contacts.csv`.
+
+## 15. Finitions
+
+Les dernières améliorations. Le code complet est dans les fichiers du projet.
+
+**Téléphone et société.** Le formulaire a deux cases de plus. Dans `app.ts`, `lireFormulaire()`
+prépare le contact pour l'ajout et pour la modification :
+
+```ts
+// Ce qui est tapé dans le formulaire. Une case vide devient null
+private lireFormulaire() {
+  return {
+    nom: this.nom().trim(),
+    email: this.email().trim(),
+    telephone: this.telephone().trim() || null,
+    societe: this.societe().trim() || null,
+  };
+}
+```
+
+Cette fonction remplace `nouveau` et `change` des parties 9 et 11. La recherche regarde aussi
+dans la société.
+
+**Messages d'erreur.** `afficherErreur(e)` remplace `Erreur : ${e.error}`. Si l'API est arrêtée,
+la page affiche « l'API n'a pas pu répondre » au lieu de `Erreur : null`.
+
+**Montant trop grand.** Dans `Program.cs`, la route d'ajout d'une opportunité répond 400 avec
+« Le montant est trop grand », au lieu d'une erreur 500.
+
+**Présentation.** Les couleurs et les cadres sont dans `app.css`, le fond de la page dans
+`styles.css`. La page s'adapte au téléphone.
+
+**Tests.** `app.actions.spec.ts` clique dans la page avec une fausse API : ajouter, modifier,
+supprimer, rechercher, opportunités, erreurs. La vraie base n'est jamais touchée.
+
+```bash
+cd ~/projet/creatio/angular/min-crm
+ng test --watch=false   # lance tous les tests une seule fois
+```
+
+**Ménage.** Le code météo créé par défaut dans `Program.cs` est enlevé.
+
+## 16. Enregistrer sur GitHub
 
 ```bash
 cd ~/projet/creatio/angular        # va dans le dossier du dépôt git
@@ -1794,7 +2044,7 @@ git push                           # les envoie sur GitHub
 
 Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichier.
 
-## 15. En cas de problème
+## 17. En cas de problème
 
 | Message ou problème | Solution |
 | --- | --- |
@@ -1822,6 +2072,10 @@ Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichi
 | HTML | `<!-- texte -->` |
 | JSON | interdit |
 
-## 16. Étapes suivantes
+## 18. Pour aller plus loin
 
-- Ajouter le service Node.js : tableau de bord et export CSV
+Le Mini-CRM est complet. Quelques idées pour continuer à apprendre :
+
+- Modifier le titre et le montant d'une opportunité
+- Ajouter une page de connexion, avec un mot de passe
+- Mettre l'application en ligne

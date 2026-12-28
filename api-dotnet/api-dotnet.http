@@ -1,6 +1,9 @@
-@api_dotnet_HostAddress = http://localhost:5134
+@api = http://localhost:5000
 
-GET {{api_dotnet_HostAddress}}/weatherforecast/
+GET {{api}}/api/contacts
 Accept: application/json
 
 ###
+
+GET {{api}}/api/tableau
+Accept: application/json
