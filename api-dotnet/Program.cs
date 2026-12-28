@@ -95,6 +95,15 @@ app.MapPost("/api/contacts", async (NouveauContact c, NpgsqlDataSource db) =>
         return Results.Conflict("Cet e-mail existe déjà");
     }
 });
+// Supprime un contact
+app.MapDelete("/api/contacts/{id}", async (int id, NpgsqlDataSource db) =>
+{
+    await using var cmd = db.CreateCommand("DELETE FROM contacts WHERE id = $1");
+    cmd.Parameters.AddWithValue(id);
+
+    var lignes = await cmd.ExecuteNonQueryAsync();
+    return lignes == 0 ? Results.NotFound("Contact introuvable") : Results.NoContent();
+});
 //4
 //démarre l'API
 app.Run();

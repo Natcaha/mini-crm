@@ -53,9 +53,10 @@ Navigateur  →  Angular (4200)  →  API C# (5000)  →  PostgreSQL (5432)
 - [7. Liaison de l'API à PostgreSQL](#7-liaison-de-lapi-à-postgresql)
 - [8. Affichage des contacts dans Angular](#8-affichage-des-contacts-dans-angular)
 - [9. Ajout d'un contact depuis la page](#9-ajout-dun-contact-depuis-la-page)
-- [10. Enregistrer sur GitHub](#10-enregistrer-sur-github)
-- [11. En cas de problème](#11-en-cas-de-problème)
-- [12. Étapes suivantes](#12-étapes-suivantes)
+- [10. Suppression d'un contact (en cours)](#10-suppression-dun-contact-en-cours)
+- [11. Enregistrer sur GitHub](#11-enregistrer-sur-github)
+- [12. En cas de problème](#12-en-cas-de-problème)
+- [13. Étapes suivantes](#13-étapes-suivantes)
 
 ## 1. Installation d'Angular
 
@@ -868,11 +869,14 @@ curl -X POST http://localhost:5000/api/contacts \
 Paul s'affiche avec un `id`. Recharger http://localhost:4200 : il est aussi dans la page.
 
 **Attention :** l'API garde l'ancien code tant qu'elle tourne. Si elle répond 405, il faut la
-relancer. Avec `watch`, elle prend les changements toute seule :
+relancer. Avec `watch`, elle prend beaucoup de changements toute seule :
 
 ```bash
-dotnet watch run --urls http://localhost:5000   # relance l'API à chaque enregistrement
+dotnet watch run --urls http://localhost:5000   # surveille les fichiers et met l'API à jour
 ```
+
+Mais une nouvelle route (`app.Map...`) est lue seulement au démarrage. Après en avoir ajouté
+une, appuyer sur `Ctrl+R` dans le terminal de l'API pour la redémarrer.
 
 Si le port 5000 est déjà pris (`address already in use`), arrêter l'ancienne API :
 
@@ -1023,7 +1027,63 @@ Tester sur http://localhost:4200 :
 Le nouveau contact se met en bas de la liste. Après F5, il peut changer de place, car l'API
 trie par nom (`ORDER BY nom`).
 
-## 10. Enregistrer sur GitHub
+## 10. Suppression d'un contact (en cours)
+
+### Suppression, pas 1 : l'API sait supprimer un contact
+
+Dans `Program.cs`, après la route `MapPost` et avant `app.Run();` :
+
+```csharp
+// Supprime un contact
+// {id} : le numéro du contact, écrit dans l'adresse
+app.MapDelete("/api/contacts/{id}", async (int id, NpgsqlDataSource db) =>
+{
+    // WHERE id = $1 : seulement le contact qui a ce numéro
+    await using var cmd = db.CreateCommand("DELETE FROM contacts WHERE id = $1");
+    cmd.Parameters.AddWithValue(id);
+
+    // Lance la commande et compte les lignes supprimées
+    var lignes = await cmd.ExecuteNonQueryAsync();
+
+    // 0 ligne : le contact n'existe pas. Sinon : il est supprimé
+    return lignes == 0 ? Results.NotFound("Contact introuvable") : Results.NoContent();
+});
+```
+
+- `MapDelete` : une route qui supprime
+- `int id` : récupère le numéro écrit dans l'adresse, par exemple 3 dans `/api/contacts/3`
+- `ExecuteNonQueryAsync` : lance une commande SQL qui ne renvoie pas de données
+- `lignes == 0 ? A : B` : si `lignes` vaut 0, fait A, sinon fait B
+
+**Attention :** sans `WHERE`, `DELETE` efface tous les contacts, sans retour en arrière.
+Les opportunités du contact sont supprimées avec lui (`ON DELETE CASCADE`).
+
+Les réponses de l'API :
+
+| Code | Sens                      |
+| ---- | ------------------------- |
+| 204  | le contact est supprimé   |
+| 404  | ce contact n'existe pas   |
+
+Tester : redémarrer l'API (`Ctrl+R` dans son terminal) et attendre `Now listening on`. Puis,
+dans un autre terminal :
+
+```bash
+# affiche les contacts, pour trouver l'id
+curl http://localhost:5000/api/contacts
+
+# supprime un contact : remplacer NUMERO par son id
+curl -i -X DELETE http://localhost:5000/api/contacts/NUMERO
+```
+
+La première fois, l'API répond `204 No Content`. La même commande une deuxième fois répond
+`404` et `"Contact introuvable"`.
+
+### Suppression, pas suivant
+
+- Pas 2 : un bouton « Supprimer » dans la page, et la liste se met à jour
+
+## 11. Enregistrer sur GitHub
 
 ```bash
 cd ~/projet/creatio/angular        # va dans le dossier du dépôt git
@@ -1035,7 +1095,7 @@ git push                           # les envoie sur GitHub
 
 Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichier.
 
-## 11. En cas de problème
+## 12. En cas de problème
 
 | Message ou problème | Solution |
 | --- | --- |
@@ -1046,6 +1106,8 @@ Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichi
 | « Impossible de charger les contacts » dans la page | lancer l'API sur le port 5000 |
 | La page Mini-CRM s'affiche au lieu du JSON | vérifier `angular.json`, puis relancer `ng serve` |
 | Un changement dans `Program.cs` ne se voit pas | arrêter l'API avec `Ctrl+C`, puis la relancer |
+| `404` avec une réponse vide, juste après avoir ajouté une route | l'API tourne avec l'ancien code : `Ctrl+R` dans son terminal, ou la relancer |
+| `curl: (7) Failed to connect` | l'API est arrêtée ou démarre encore : attendre `Now listening on` |
 | `password authentication failed` | mauvais mot de passe : voir « API, pas 3 » |
 | `role "natacha" does not exist` | utiliser la commande `psql` complète, avec `-U crm` |
 | `mini_crm->` au lieu de `mini_crm=>` | la commande SQL n'est pas finie : ajouter `;` |
@@ -1060,8 +1122,8 @@ Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichi
 | HTML | `<!-- texte -->` |
 | JSON | interdit |
 
-## 12. Étapes suivantes
+## 13. Étapes suivantes
 
-- Modifier et supprimer un contact
+- Modifier un contact
 - Gérer les opportunités
 - Ajouter le service Node.js : tableau de bord et export CSV
