@@ -3,6 +3,15 @@
 @if (erreur()) {
   <p>{{ erreur() }}</p>
 }
+
+<!-- formulaire d'ajout -->
+<form (ngSubmit)="ajouter()">
+  <label>Nom <input name="nom" [(ngModel)]="nom" /></label>
+  <label>E-mail <input name="email" type="email" [(ngModel)]="email" /></label>
+  <button type="submit" [disabled]="!nom() || !email()">Ajouter</button>
+</form>
+<p>{{ message() }}</p>
+
 <!-- affiche une ligne pour chaque contact -->
 <ul>
   @for (contact of contacts(); track contact.id) {

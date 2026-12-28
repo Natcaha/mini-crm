@@ -10,9 +10,13 @@ builder.Services.AddOpenApi();
 
 //2
 // Lit la connexion enregistrée dans les user-secrets
+// "MiniCrm" : le nom de la connexion, une étiquette choisie par nous
 var connexion = builder.Configuration.GetConnectionString("MiniCrm")
     ?? throw new Exception("Connexion MiniCrm manquante");
+
+// Prépare l'accès à la base mini_crm (Database=mini_crm dans la connexion)
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connexion));
+
 var app = builder.Build(); //construit l'API
 
 // Configure the HTTP request pipeline.
@@ -27,10 +31,10 @@ var summaries = new[]
 };
 //3
 //crée une route : une adresse et sa réponse
-// Ma première route
+
 // Renvoie un contact d'essai
 app.MapGet("/api/essai", () => new Contact(1, "Alice Martin", "alice@example.com", null, "Exemple SA"));
-//4
+
 // Vérifie la connexion à la base
 app.MapGet("/api/test-base", async (NpgsqlDataSource db) =>
 {
@@ -38,13 +42,16 @@ app.MapGet("/api/test-base", async (NpgsqlDataSource db) =>
     var nombre = await cmd.ExecuteScalarAsync();
     return $"Connexion réussie : {nombre} contact(s)";
 });
+
 // Liste les contacts de la base
+// NpgsqlDataSource db : donne à la route l'accès à la base
 app.MapGet("/api/contacts", async (NpgsqlDataSource db) =>
 {
     // Une liste vide, qu'on va remplir
     var contacts = new List<Contact>();
 
     // Envoie la requête SQL à PostgreSQL
+    // FROM contacts : lit la table contacts dans la base
     await using var cmd = db.CreateCommand(
         "SELECT id, nom, email, telephone, societe FROM contacts ORDER BY nom");
     await using var lecteur = await cmd.ExecuteReaderAsync();
@@ -63,6 +70,32 @@ app.MapGet("/api/contacts", async (NpgsqlDataSource db) =>
     // .NET transforme la liste en JSON
     return contacts;
 });
+// Ajoute un contact dans la base
+app.MapPost("/api/contacts", async (NouveauContact c, NpgsqlDataSource db) =>
+{
+    // Le nom et l'e-mail sont obligatoires
+    if (string.IsNullOrWhiteSpace(c.Nom) || string.IsNullOrWhiteSpace(c.Email))
+        return Results.BadRequest("Le nom et l'e-mail sont obligatoires");
+
+    // $1, $2... seront remplacés par les valeurs ci-dessous
+    await using var cmd = db.CreateCommand(
+        "INSERT INTO contacts (nom, email, telephone, societe) VALUES ($1, $2, $3, $4) RETURNING id");
+    cmd.Parameters.AddWithValue(c.Nom);
+    cmd.Parameters.AddWithValue(c.Email);
+    cmd.Parameters.AddWithValue((object?)c.Telephone ?? DBNull.Value);
+    cmd.Parameters.AddWithValue((object?)c.Societe ?? DBNull.Value);
+
+    try
+    {
+        var id = (int)(await cmd.ExecuteScalarAsync())!;
+        return Results.Created($"/api/contacts/{id}", new Contact(id, c.Nom, c.Email, c.Telephone, c.Societe));
+    }
+    catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+    {
+        return Results.Conflict("Cet e-mail existe déjà");
+    }
+});
+//4
 //démarre l'API
 app.Run();
 
@@ -73,3 +106,5 @@ record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
 
 // La forme d'un contact
 record Contact(int Id, string Nom, string Email, string? Telephone, string? Societe);
+// Un contact à ajouter : sans Id, car PostgreSQL le crée
+record NouveauContact(string Nom, string Email, string? Telephone, string? Societe);

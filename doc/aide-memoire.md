@@ -52,9 +52,10 @@ Navigateur  →  Angular (4200)  →  API C# (5000)  →  PostgreSQL (5432)
 - [6. Création des tables](#6-création-des-tables)
 - [7. Liaison de l'API à PostgreSQL](#7-liaison-de-lapi-à-postgresql)
 - [8. Affichage des contacts dans Angular](#8-affichage-des-contacts-dans-angular)
-- [9. Enregistrer sur GitHub](#9-enregistrer-sur-github)
-- [10. En cas de problème](#10-en-cas-de-problème)
-- [11. Étapes suivantes](#11-étapes-suivantes)
+- [9. Ajout d'un contact depuis la page (en cours)](#9-ajout-dun-contact-depuis-la-page-en-cours)
+- [10. Enregistrer sur GitHub](#10-enregistrer-sur-github)
+- [11. En cas de problème](#11-en-cas-de-problème)
+- [12. Étapes suivantes](#12-étapes-suivantes)
 
 ## 1. Installation d'Angular
 
@@ -459,6 +460,59 @@ dotnet run --urls http://localhost:5000   # relance l'API avec le nouveau code
 
 Ouvrir http://localhost:5000/api/contacts : les contacts de la base s'affichent au format JSON.
 
+### Comprendre le lien : de `MiniCrm` à la table `contacts`
+
+Cette partie explique :
+
+- les trois noms à ne pas confondre : `MiniCrm` (la connexion), `mini_crm` (la base) et
+  `contacts` (la table)
+- le chemin dans `Program.cs`, de `MiniCrm` jusqu'au `SELECT`
+- où est le mot de passe, et quoi faire sur un autre ordinateur
+- deux commandes : voir les secrets, et lire les contacts sans l'API
+
+**Les trois noms :**
+
+| Nom        | C'est quoi                                            | Où                                       |
+| ---------- | ----------------------------------------------------- | ---------------------------------------- |
+| `MiniCrm`  | le nom de la connexion, une étiquette choisie par nous | `Program.cs` et `secrets.json`           |
+| `mini_crm` | la base de données                                    | dans la connexion : `Database=mini_crm`  |
+| `contacts` | la table dans cette base                              | dans le `SELECT` : `FROM contacts`       |
+
+**Le chemin dans `Program.cs` :**
+
+```
+GetConnectionString("MiniCrm")   →  trouve la connexion dans secrets.json
+NpgsqlDataSource.Create(...)     →  prépare l'accès à la base mini_crm
+NpgsqlDataSource db              →  donne cet accès à la route
+SELECT ... FROM contacts         →  lit la table dans la base
+```
+
+**Où est le mot de passe ?** Pas dans le code. Il est dans un fichier du dossier personnel :
+
+```
+~/.microsoft/usersecrets/<UserSecretsId>/secrets.json
+```
+
+- `UserSecretsId` : le numéro écrit dans `api-dotnet.csproj`. Il dit à .NET dans quel dossier
+  chercher. Ce n'est pas un mot de passe, et il ne faut pas le modifier.
+- `.microsoft` commence par un point : c'est un dossier caché. `Ctrl+H` l'affiche dans le
+  gestionnaire de fichiers.
+- Ce fichier est en JSON : ne pas copier son contenu dans `Program.cs`.
+- Sur un autre ordinateur, il faut relancer `dotnet user-secrets set ...`, mais pas `init`.
+
+**Voir les secrets :**
+
+```bash
+cd ~/projet/creatio/angular/api-dotnet
+dotnet user-secrets list   # affiche les secrets, mot de passe compris : ne pas partager
+```
+
+**Lire les contacts sans l'API :**
+
+```bash
+psql -h localhost -U crm -d mini_crm -c "SELECT * FROM contacts;"   # -c : lance une seule requête
+```
+
 ## 8. Affichage des contacts dans Angular
 
 Deux fichiers travaillent ensemble, dans `min-crm/src/app/` :
@@ -595,6 +649,18 @@ ng serve
 **4.** Ouvrir http://localhost:4200/api/contacts : les contacts de la base s'affichent au
 format JSON. C'est le port d'Angular, mais la réponse vient de l'API.
 
+**Où est le lien entre 4200 et 5000 ?** Quatre fichiers travaillent ensemble :
+
+| Ordre | Fichier           | Code                              | Rôle                               |
+| ----- | ----------------- | --------------------------------- | ---------------------------------- |
+| 1     | `app.ts` (pas 4)  | `http.get('/api/contacts')`       | la page demande les contacts       |
+| 2     | `angular.json`    | `"proxyConfig": "proxy.conf.json"` | dit à `ng serve` d'utiliser le proxy |
+| 3     | `proxy.conf.json` | `"target": "http://localhost:5000"` | le passage de 4200 à 5000        |
+| 4     | `Program.cs`      | `app.MapGet("/api/contacts", ...)` | l'API reçoit la demande et répond  |
+
+Le port 5000 est écrit à deux endroits : dans la commande `dotnet run --urls ...` et dans
+`proxy.conf.json`. Les deux doivent être identiques.
+
 ### Angular, pas 4 : afficher les vrais contacts dans la page
 
 La liste écrite dans le code est remplacée par celle de la base.
@@ -730,7 +796,158 @@ expect(compiled.querySelector("h1")?.textContent).toContain("Mini-CRM");
 Relancer les tests : le résultat est `2 passed`. Quand on change exprès l'affichage,
 il faut aussi mettre à jour le test.
 
-## 9. Enregistrer sur GitHub
+## 9. Ajout d'un contact depuis la page (en cours)
+
+### Ajout, pas 1 : l'API sait ajouter un contact
+
+Deux ajouts dans `Program.cs`.
+
+**1.** Tout en bas du fichier :
+
+```csharp
+// Un contact à ajouter : sans Id, car PostgreSQL le crée
+record NouveauContact(string Nom, string Email, string? Telephone, string? Societe);
+```
+
+**2.** Juste au-dessus de `app.Run();` :
+
+```csharp
+// Ajoute un contact dans la base
+app.MapPost("/api/contacts", async (NouveauContact c, NpgsqlDataSource db) =>
+{
+    // Le nom et l'e-mail sont obligatoires
+    if (string.IsNullOrWhiteSpace(c.Nom) || string.IsNullOrWhiteSpace(c.Email))
+        return Results.BadRequest("Le nom et l'e-mail sont obligatoires");
+
+    // $1, $2... seront remplacés par les valeurs ci-dessous
+    await using var cmd = db.CreateCommand(
+        "INSERT INTO contacts (nom, email, telephone, societe) VALUES ($1, $2, $3, $4) RETURNING id");
+    cmd.Parameters.AddWithValue(c.Nom);
+    cmd.Parameters.AddWithValue(c.Email);
+    cmd.Parameters.AddWithValue((object?)c.Telephone ?? DBNull.Value);
+    cmd.Parameters.AddWithValue((object?)c.Societe ?? DBNull.Value);
+
+    try
+    {
+        var id = (int)(await cmd.ExecuteScalarAsync())!;
+        return Results.Created($"/api/contacts/{id}", new Contact(id, c.Nom, c.Email, c.Telephone, c.Societe));
+    }
+    catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+    {
+        // L'e-mail est déjà dans la table
+        return Results.Conflict("Cet e-mail existe déjà");
+    }
+});
+```
+
+- `MapGet` sert à lire, `MapPost` à ajouter. L'adresse est la même
+- `INSERT INTO contacts` : ajoute une ligne dans la table
+- `$1`, `$2`... : les valeurs sont envoyées à part. On ne colle jamais le texte de
+  l'utilisateur dans le SQL, sinon il pourrait y glisser ses propres commandes
+- `DBNull.Value` : la case vide de PostgreSQL
+- `RETURNING id` : PostgreSQL renvoie le numéro du nouveau contact
+- `try` / `catch` : si l'e-mail existe déjà, on répond avec un message clair
+
+Les réponses de l'API :
+
+| Code | Sens                                  |
+| ---- | ------------------------------------- |
+| 201  | le contact est ajouté                 |
+| 400  | le nom ou l'e-mail manque             |
+| 409  | cet e-mail existe déjà                |
+
+Tester : relancer l'API, puis dans un autre terminal :
+
+```bash
+# envoie un nouveau contact à l'API
+curl -X POST http://localhost:5000/api/contacts \
+  -H "Content-Type: application/json" \
+  -d '{"nom":"Paul Durand","email":"paul@example.com"}'
+```
+
+Paul s'affiche avec un `id`. Recharger http://localhost:4200 : il est aussi dans la page.
+
+**Attention :** l'API garde l'ancien code tant qu'elle tourne. Si elle répond 405, il faut la
+relancer. Avec `watch`, elle prend les changements toute seule :
+
+```bash
+dotnet watch run --urls http://localhost:5000   # relance l'API à chaque enregistrement
+```
+
+Si le port 5000 est déjà pris (`address already in use`), arrêter l'ancienne API :
+
+```bash
+fuser -k 5000/tcp   # arrête le programme qui utilise le port 5000
+```
+
+### Ajout, pas 2 : un formulaire dans la page
+
+Le formulaire affiche seulement un message. L'envoi à l'API viendra au pas 3.
+
+**1.** Dans `app.ts`, quatre ajouts.
+
+a) En haut, avec les autres `import` :
+
+```ts
+import { FormsModule } from '@angular/forms';
+```
+
+b) Dans `@Component`, ajouter `FormsModule` à la ligne `imports` :
+
+```
+imports: [RouterOutlet, FormsModule],
+```
+
+c) Au-dessus de `constructor()` :
+
+```ts
+// Ce qui est tapé dans le formulaire
+protected readonly nom = signal('');
+protected readonly email = signal('');
+
+// Message affiché sous le formulaire
+protected readonly message = signal('');
+```
+
+d) Après le `constructor`, avant la dernière `}` :
+
+```ts
+// S'exécute quand on clique sur Ajouter
+protected ajouter() {
+  this.message.set(`Prêt à envoyer : ${this.nom()} (${this.email()})`);
+}
+```
+
+**2.** Dans `app.html`, au-dessus de la liste des contacts :
+
+<!-- prettier-ignore -->
+```html
+<!-- formulaire d'ajout -->
+<form (ngSubmit)="ajouter()">
+  <label>Nom <input name="nom" [(ngModel)]="nom" /></label>
+  <label>E-mail <input name="email" type="email" [(ngModel)]="email" /></label>
+  <button type="submit" [disabled]="!nom() || !email()">Ajouter</button>
+</form>
+<p>{{ message() }}</p>
+```
+
+- `<input>` : une case où l'on tape du texte
+- `[(ngModel)]="nom"` : relie la case à `nom`. Ce qu'on tape va dans `nom`
+- `(ngSubmit)="ajouter()"` : quand on valide, lance la fonction `ajouter`
+- `[disabled]="..."` : le bouton est grisé tant que le nom ou l'e-mail est vide
+
+`app.ts` et `app.html` vont ensemble : `app.ts` prépare les données et les actions, mais rien
+ne se voit tant que `app.html` ne les affiche pas.
+
+Tester sur http://localhost:4200 : taper un nom et un e-mail, puis cliquer sur `Ajouter`.
+La page affiche `Prêt à envoyer : ...`.
+
+### Ajout, pas suivants
+
+- Pas 3 : le formulaire envoie le contact à l'API
+- Pas 4 : la liste se met à jour
+
+## 10. Enregistrer sur GitHub
 
 ```bash
 cd ~/projet/creatio/angular        # va dans le dossier du dépôt git
@@ -742,11 +959,12 @@ git push                           # les envoie sur GitHub
 
 Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichier.
 
-## 10. En cas de problème
+## 11. En cas de problème
 
 | Message ou problème | Solution |
 | --- | --- |
 | `ng: command not found` | `nvm use 24`, puis réinstaller Angular CLI si besoin |
+| `not available when running the Angular CLI outside a workspace` | mauvais dossier : faire `cd ~/projet/creatio/angular/min-crm`, puis `ng serve` |
 | `Port 4200 is already in use` | `ng serve` tourne déjà dans un autre terminal |
 | `address already in use` (port 5000) | l'API tourne déjà dans un autre terminal |
 | « Impossible de charger les contacts » dans la page | lancer l'API sur le port 5000 |
@@ -766,9 +984,8 @@ Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichi
 | HTML | `<!-- texte -->` |
 | JSON | interdit |
 
-## 11. Étapes suivantes
+## 12. Étapes suivantes
 
-- Ajouter un contact depuis la page, avec un formulaire
 - Modifier et supprimer un contact
 - Gérer les opportunités
 - Ajouter le service Node.js : tableau de bord et export CSV
