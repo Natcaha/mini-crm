@@ -54,9 +54,10 @@ Navigateur  →  Angular (4200)  →  API C# (5000)  →  PostgreSQL (5432)
 - [8. Affichage des contacts dans Angular](#8-affichage-des-contacts-dans-angular)
 - [9. Ajout d'un contact depuis la page](#9-ajout-dun-contact-depuis-la-page)
 - [10. Suppression d'un contact](#10-suppression-dun-contact)
-- [11. Enregistrer sur GitHub](#11-enregistrer-sur-github)
-- [12. En cas de problème](#12-en-cas-de-problème)
-- [13. Étapes suivantes](#13-étapes-suivantes)
+- [11. Modification d'un contact (en cours)](#11-modification-dun-contact-en-cours)
+- [12. Enregistrer sur GitHub](#12-enregistrer-sur-github)
+- [13. En cas de problème](#13-en-cas-de-problème)
+- [14. Étapes suivantes](#14-étapes-suivantes)
 
 ## 1. Installation d'Angular
 
@@ -876,7 +877,8 @@ dotnet watch run --urls http://localhost:5000   # surveille les fichiers et met 
 ```
 
 Mais une nouvelle route (`app.Map...`) est lue seulement au démarrage. Après en avoir ajouté
-une, appuyer sur `Ctrl+R` dans le terminal de l'API pour la redémarrer.
+une, appuyer sur `Ctrl+R` dans le terminal de l'API pour la redémarrer. Si rien ne se passe :
+`Ctrl+C`, puis relancer la commande.
 
 Si le port 5000 est déjà pris (`address already in use`), arrêter l'ancienne API :
 
@@ -1127,7 +1129,82 @@ Tester sur http://localhost:4200, avec un contact d'essai :
 | `Supprimer`, puis Annuler  | rien ne change                                          |
 | `Supprimer`, puis OK       | `... est supprimé`, le contact quitte la liste sans F5  |
 
-## 11. Enregistrer sur GitHub
+## 11. Modification d'un contact (en cours)
+
+### Modification, pas 1 : l'API sait modifier un contact
+
+Dans `Program.cs`, après la route `MapDelete` et avant `app.Run();` :
+
+```csharp
+// Modifie un contact
+// id : quel contact (dans l'adresse). c : les nouvelles valeurs (dans le JSON envoyé)
+app.MapPut("/api/contacts/{id}", async (int id, NouveauContact c, NpgsqlDataSource db) =>
+{
+    // Le nom et l'e-mail sont obligatoires
+    if (string.IsNullOrWhiteSpace(c.Nom) || string.IsNullOrWhiteSpace(c.Email))
+        return Results.BadRequest("Le nom et l'e-mail sont obligatoires");
+
+    // WHERE id = $5 : seulement le contact qui a ce numéro
+    await using var cmd = db.CreateCommand(
+        "UPDATE contacts SET nom = $1, email = $2, telephone = $3, societe = $4 WHERE id = $5");
+    // L'ordre compte : la 1re valeur remplit $1, la 5e remplit $5
+    cmd.Parameters.AddWithValue(c.Nom);
+    cmd.Parameters.AddWithValue(c.Email);
+    cmd.Parameters.AddWithValue((object?)c.Telephone ?? DBNull.Value);
+    cmd.Parameters.AddWithValue((object?)c.Societe ?? DBNull.Value);
+    cmd.Parameters.AddWithValue(id);
+
+    try
+    {
+        // 0 ligne modifiée : le contact n'existe pas
+        var lignes = await cmd.ExecuteNonQueryAsync();
+        if (lignes == 0) return Results.NotFound("Contact introuvable");
+        return Results.Ok(new Contact(id, c.Nom, c.Email, c.Telephone, c.Societe));
+    }
+    catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+    {
+        // Un autre contact a déjà cet e-mail
+        return Results.Conflict("Cet e-mail existe déjà");
+    }
+});
+```
+
+- `MapPut` : une route qui modifie
+- `UPDATE contacts SET ...` : change les valeurs dans la table
+- `Results.Ok` : répond 200, avec le contact modifié
+
+**Attention :**
+
+- Sans `WHERE`, `UPDATE` change tous les contacts
+- `PUT` remplace tout : si on n'envoie pas le téléphone ou la société, ils sont effacés
+
+Les réponses de l'API :
+
+| Code | Sens                              |
+| ---- | --------------------------------- |
+| 200  | le contact est modifié            |
+| 400  | le nom ou l'e-mail manque         |
+| 404  | ce contact n'existe pas           |
+| 409  | un autre contact a déjà cet e-mail |
+
+Tester : redémarrer l'API, car c'est une nouvelle route, et attendre `Now listening on`.
+Ajouter un contact `Test` dans la page, puis dans un autre terminal :
+
+```bash
+# affiche les contacts, pour trouver l'id de Test
+curl http://localhost:5000/api/contacts
+
+# modifie le contact : remplacer NUMERO par son id
+curl -i -X PUT http://localhost:5000/api/contacts/NUMERO -H "Content-Type: application/json" -d '{"nom":"Test Modifié","email":"test2@example.com"}'
+```
+
+L'API répond `200 OK` avec le contact modifié. Dans la page, F5 affiche le nouveau nom.
+
+### Modification, pas suivant
+
+- Pas 2 : un bouton « Modifier » dans la page
+
+## 12. Enregistrer sur GitHub
 
 ```bash
 cd ~/projet/creatio/angular        # va dans le dossier du dépôt git
@@ -1139,7 +1216,7 @@ git push                           # les envoie sur GitHub
 
 Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichier.
 
-## 12. En cas de problème
+## 13. En cas de problème
 
 | Message ou problème | Solution |
 | --- | --- |
@@ -1151,6 +1228,7 @@ Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichi
 | La page Mini-CRM s'affiche au lieu du JSON | vérifier `angular.json`, puis relancer `ng serve` |
 | Un changement dans `Program.cs` ne se voit pas | arrêter l'API avec `Ctrl+C`, puis la relancer |
 | `404` avec une réponse vide, juste après avoir ajouté une route | l'API tourne avec l'ancien code : `Ctrl+R` dans son terminal, ou la relancer |
+| `405 Method Not Allowed` | l'API ne connaît pas encore cette route : la redémarrer. `Allow:` montre ce qu'elle connaît |
 | `curl: (7) Failed to connect` | l'API est arrêtée ou démarre encore : attendre `Now listening on` |
 | `password authentication failed` | mauvais mot de passe : voir « API, pas 3 » |
 | `role "natacha" does not exist` | utiliser la commande `psql` complète, avec `-U crm` |
@@ -1166,8 +1244,7 @@ Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichi
 | HTML | `<!-- texte -->` |
 | JSON | interdit |
 
-## 13. Étapes suivantes
+## 14. Étapes suivantes
 
-- Modifier un contact
 - Gérer les opportunités
 - Ajouter le service Node.js : tableau de bord et export CSV

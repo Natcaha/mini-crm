@@ -104,6 +104,31 @@ app.MapDelete("/api/contacts/{id}", async (int id, NpgsqlDataSource db) =>
     var lignes = await cmd.ExecuteNonQueryAsync();
     return lignes == 0 ? Results.NotFound("Contact introuvable") : Results.NoContent();
 });
+// Modifie un contact
+app.MapPut("/api/contacts/{id}", async (int id, NouveauContact c, NpgsqlDataSource db) =>
+{
+    if (string.IsNullOrWhiteSpace(c.Nom) || string.IsNullOrWhiteSpace(c.Email))
+        return Results.BadRequest("Le nom et l'e-mail sont obligatoires");
+
+    await using var cmd = db.CreateCommand(
+        "UPDATE contacts SET nom = $1, email = $2, telephone = $3, societe = $4 WHERE id = $5");
+    cmd.Parameters.AddWithValue(c.Nom);
+    cmd.Parameters.AddWithValue(c.Email);
+    cmd.Parameters.AddWithValue((object?)c.Telephone ?? DBNull.Value);
+    cmd.Parameters.AddWithValue((object?)c.Societe ?? DBNull.Value);
+    cmd.Parameters.AddWithValue(id);
+
+    try
+    {
+        var lignes = await cmd.ExecuteNonQueryAsync();
+        if (lignes == 0) return Results.NotFound("Contact introuvable");
+        return Results.Ok(new Contact(id, c.Nom, c.Email, c.Telephone, c.Societe));
+    }
+    catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+    {
+        return Results.Conflict("Cet e-mail existe déjà");
+    }
+});
 //4
 //démarre l'API
 app.Run();
