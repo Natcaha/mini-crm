@@ -129,6 +129,28 @@ app.MapPut("/api/contacts/{id}", async (int id, NouveauContact c, NpgsqlDataSour
         return Results.Conflict("Cet e-mail existe déjà");
     }
 });
+// Liste les opportunités d'un contact
+app.MapGet("/api/contacts/{id}/opportunites", async (int id, NpgsqlDataSource db) =>
+{
+    var opportunites = new List<Opportunite>();
+
+    await using var cmd = db.CreateCommand(
+        "SELECT id, contact_id, titre, montant, etape FROM opportunites WHERE contact_id = $1 ORDER BY id");
+    cmd.Parameters.AddWithValue(id);
+    await using var lecteur = await cmd.ExecuteReaderAsync();
+
+    while (await lecteur.ReadAsync())
+    {
+        opportunites.Add(new Opportunite(
+            lecteur.GetInt32(0),
+            lecteur.GetInt32(1),
+            lecteur.GetString(2),
+            lecteur.GetDecimal(3),
+            lecteur.GetString(4)));
+    }
+
+    return opportunites;
+});
 //4
 //démarre l'API
 app.Run();
@@ -142,3 +164,5 @@ record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
 record Contact(int Id, string Nom, string Email, string? Telephone, string? Societe);
 // Un contact à ajouter : sans Id, car PostgreSQL le crée
 record NouveauContact(string Nom, string Email, string? Telephone, string? Societe);
+// La forme d'une opportunité
+record Opportunite(int Id, int ContactId, string Titre, decimal Montant, string Etape);

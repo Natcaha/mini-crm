@@ -56,9 +56,10 @@ Navigateur  →  Angular (4200)  →  API C# (5000)  →  PostgreSQL (5432)
 - [10. Suppression d'un contact](#10-suppression-dun-contact)
 - [11. Modification d'un contact](#11-modification-dun-contact)
 - [12. Recherche d'un contact](#12-recherche-dun-contact)
-- [13. Enregistrer sur GitHub](#13-enregistrer-sur-github)
-- [14. En cas de problème](#14-en-cas-de-problème)
-- [15. Étapes suivantes](#15-étapes-suivantes)
+- [13. Opportunités (en cours)](#13-opportunités-en-cours)
+- [14. Enregistrer sur GitHub](#14-enregistrer-sur-github)
+- [15. En cas de problème](#15-en-cas-de-problème)
+- [16. Étapes suivantes](#16-étapes-suivantes)
 
 ## 1. Installation d'Angular
 
@@ -1356,7 +1357,88 @@ Tester sur http://localhost:4200 :
 
 Les accents comptent : `zoe` ne trouve pas `Zoé`.
 
-## 13. Enregistrer sur GitHub
+## 13. Opportunités (en cours)
+
+Une opportunité est une vente possible avec un contact : un titre, un montant et une étape.
+
+### Opportunités, pas 1 : l'API affiche les opportunités d'un contact
+
+**1.** Mettre une opportunité d'essai dans la base. Ouvrir PostgreSQL :
+
+```bash
+psql -h localhost -U crm -d mini_crm
+```
+
+Puis :
+
+```sql
+-- ajoute une opportunité au contact 1. L'étape se remplit toute seule avec 'nouveau'
+INSERT INTO opportunites (contact_id, titre, montant) VALUES (1, 'Site web', 1500);
+
+-- affiche toutes les opportunités
+SELECT * FROM opportunites;
+```
+
+`\q` quitte.
+
+**2.** Tout à la fin de `Program.cs`, avec les autres `record` :
+
+```csharp
+// La forme d'une opportunité
+record Opportunite(int Id, int ContactId, string Titre, decimal Montant, string Etape);
+```
+
+**3.** Dans `Program.cs`, après la route `MapPut` et avant `app.Run();` :
+
+```csharp
+// Liste les opportunités d'un contact
+app.MapGet("/api/contacts/{id}/opportunites", async (int id, NpgsqlDataSource db) =>
+{
+    // Une liste vide, qu'on va remplir
+    var opportunites = new List<Opportunite>();
+
+    // WHERE contact_id = $1 : seulement celles de ce contact
+    await using var cmd = db.CreateCommand(
+        "SELECT id, contact_id, titre, montant, etape FROM opportunites WHERE contact_id = $1 ORDER BY id");
+    cmd.Parameters.AddWithValue(id);
+    await using var lecteur = await cmd.ExecuteReaderAsync();
+
+    // Tant qu'il reste une ligne, on la lit et on l'ajoute à la liste
+    while (await lecteur.ReadAsync())
+    {
+        opportunites.Add(new Opportunite(
+            lecteur.GetInt32(0),      // id
+            lecteur.GetInt32(1),      // contact_id
+            lecteur.GetString(2),     // titre
+            lecteur.GetDecimal(3),    // montant
+            lecteur.GetString(4)));   // etape
+    }
+
+    return opportunites;
+});
+```
+
+- `contact_id` : la colonne qui relie une opportunité à son contact
+- `decimal` : un nombre à virgule exact, fait pour l'argent
+- `GetDecimal(3)` : lit la colonne 3. On compte à partir de 0
+
+Tester : redémarrer l'API, car c'est une nouvelle route, et attendre `Now listening on`. Puis,
+dans un autre terminal :
+
+```bash
+# affiche les opportunités du contact 1
+curl http://localhost:5000/api/contacts/1/opportunites
+```
+
+L'API affiche l'opportunité `Site web`. Pour un contact sans opportunité, elle répond `[]`.
+
+### Opportunités, pas suivants
+
+- Pas 2 : l'API sait ajouter une opportunité
+- Pas 3 : la page affiche les opportunités du contact choisi
+- Pas 4 : un formulaire pour en ajouter
+
+## 14. Enregistrer sur GitHub
 
 ```bash
 cd ~/projet/creatio/angular        # va dans le dossier du dépôt git
@@ -1368,7 +1450,7 @@ git push                           # les envoie sur GitHub
 
 Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichier.
 
-## 14. En cas de problème
+## 15. En cas de problème
 
 | Message ou problème | Solution |
 | --- | --- |
@@ -1396,7 +1478,6 @@ Avant `git add`, vérifier qu'aucun vrai mot de passe n'est écrit dans un fichi
 | HTML | `<!-- texte -->` |
 | JSON | interdit |
 
-## 15. Étapes suivantes
+## 16. Étapes suivantes
 
-- Gérer les opportunités
 - Ajouter le service Node.js : tableau de bord et export CSV
