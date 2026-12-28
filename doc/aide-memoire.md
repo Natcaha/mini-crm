@@ -56,7 +56,7 @@ Navigateur  →  Angular (4200)  →  API C# (5000)  →  PostgreSQL (5432)
 - [10. Suppression d'un contact](#10-suppression-dun-contact)
 - [11. Modification d'un contact](#11-modification-dun-contact)
 - [12. Recherche d'un contact](#12-recherche-dun-contact)
-- [13. Opportunités (en cours)](#13-opportunités-en-cours)
+- [13. Opportunités](#13-opportunités)
 - [14. Enregistrer sur GitHub](#14-enregistrer-sur-github)
 - [15. En cas de problème](#15-en-cas-de-problème)
 - [16. Étapes suivantes](#16-étapes-suivantes)
@@ -1357,7 +1357,7 @@ Tester sur http://localhost:4200 :
 
 Les accents comptent : `zoe` ne trouve pas `Zoé`.
 
-## 13. Opportunités (en cours)
+## 13. Opportunités
 
 Une opportunité est une vente possible avec un contact : un titre, un montant et une étape.
 
@@ -1594,9 +1594,65 @@ Tester sur http://localhost:4200 :
 | `Opportunités` à côté d'un autre contact | sa liste, ou `Aucune opportunité` |
 | `Fermer`                               | le bloc disparaît             |
 
-### Opportunités, pas suivant
+### Opportunités, pas 4 : un formulaire pour en ajouter
 
-- Pas 4 : un formulaire pour en ajouter
+**1.** Dans `app.ts`, au-dessus de `constructor()` :
+
+```ts
+// Ce qui est tapé dans le formulaire des opportunités
+protected readonly titre = signal('');
+protected readonly montant = signal<number | null>(null);
+```
+
+**2.** Dans `app.ts`, avant la toute dernière `}` :
+
+```ts
+// S'exécute quand on valide le formulaire des opportunités
+protected ajouterOpportunite() {
+  // Aucun contact choisi : on s'arrête là
+  const contact = this.choisi();
+  if (!contact) return;
+
+  // Envoie le titre et le montant à l'API
+  const nouvelle = { titre: this.titre(), montant: this.montant() };
+  this.http.post<Opportunite>(`/api/contacts/${contact.id}/opportunites`, nouvelle).subscribe({
+    next: (o) => {
+      this.message.set(`${o.titre} est ajouté`);
+      // Ajoute l'opportunité à la fin de la liste
+      this.opportunites.update((liste) => [...liste, o]);
+      // Vide les deux cases
+      this.titre.set('');
+      this.montant.set(null);
+    },
+    error: (e) => this.message.set(`Erreur : ${e.error}`),
+  });
+}
+```
+
+**3.** Dans `app.html`, dans le bloc `@if (choisi(); as contact)`, à côté du bouton `Fermer` :
+
+<!-- prettier-ignore -->
+```html
+<form (ngSubmit)="ajouterOpportunite()">
+  <label>Titre <input name="titre" [(ngModel)]="titre" /></label>
+  <label>Montant <input name="montant" type="number" step="0.01" [(ngModel)]="montant" /></label>
+  <button type="submit" [disabled]="!titre() || montant() === null">Ajouter l'opportunité</button>
+</form>
+```
+
+- `number | null` : un nombre, ou rien si la case est vide
+- `type="number"` : une case qui accepte seulement un nombre
+- `step="0.01"` : les flèches de la case avancent d'un centime
+- `montant() === null` : la case est vide. On n'écrit pas `!montant()`, car `0` compte aussi
+  comme « non » : un montant de 0 serait bloqué
+
+Tester sur http://localhost:4200, après un clic sur `Opportunités` :
+
+| On tape                  | Résultat                                                  |
+| ------------------------ | --------------------------------------------------------- |
+| `Publicité` et `250,50`  | l'opportunité arrive dans la liste, les cases se vident   |
+| `Test` et `-5`           | `Erreur : Le montant ne peut pas être négatif`            |
+| un titre sans montant    | le bouton reste gris                                      |
 
 ## 14. Enregistrer sur GitHub
 

@@ -42,6 +42,9 @@ export class App {
   // Ce qui est tapé dans le formulaire
   protected readonly nom = signal('');
   protected readonly email = signal('');
+  // Ce qui est tapé dans le formulaire des opportunités
+protected readonly titre = signal('');
+protected readonly montant = signal<number | null>(null);
   // Ce qui est tapé dans la recherche
 protected readonly recherche = signal('');
 // Le contact choisi, ou null si aucun
@@ -99,12 +102,13 @@ protected readonly enCours = signal<Contact | null>(null);
 
     this.http.delete(`/api/contacts/${contact.id}`).subscribe({
       next: () => {
-        this.message.set(`${contact.nom} est supprimé`);
-        this.contacts.update((liste) => liste.filter((c) => c.id !== contact.id));
-      },
+  this.message.set(`${contact.nom} est supprimé`);
+  this.contacts.update((liste) => liste.filter((c) => c.id !== contact.id));
+  if (this.choisi()?.id === contact.id) this.choisi.set(null);
+},
       error: (e) => this.message.set(`Erreur : ${e.error}`),
     });
-    if (this.choisi()?.id === contact.id) this.choisi.set(null);
+  
   }
   // S'exécute quand on clique sur Modifier
 protected modifier(contact: Contact) {
@@ -132,6 +136,22 @@ protected enregistrer() {
       this.message.set(`${contact.nom} est modifié`);
       this.contacts.update((liste) => liste.map((c) => (c.id === contact.id ? contact : c)));
       this.annuler();
+    },
+    error: (e) => this.message.set(`Erreur : ${e.error}`),
+  });
+}
+// S'exécute quand on valide le formulaire des opportunités
+protected ajouterOpportunite() {
+  const contact = this.choisi();
+  if (!contact) return;
+
+  const nouvelle = { titre: this.titre(), montant: this.montant() };
+  this.http.post<Opportunite>(`/api/contacts/${contact.id}/opportunites`, nouvelle).subscribe({
+    next: (o) => {
+      this.message.set(`${o.titre} est ajouté`);
+      this.opportunites.update((liste) => [...liste, o]);
+      this.titre.set('');
+      this.montant.set(null);
     },
     error: (e) => this.message.set(`Erreur : ${e.error}`),
   });
