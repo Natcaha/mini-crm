@@ -34,6 +34,8 @@ export class App {
   // Ce qui est tapé dans le formulaire
   protected readonly nom = signal('');
   protected readonly email = signal('');
+  // Le contact qu'on modifie, ou null si on ajoute
+protected readonly enCours = signal<Contact | null>(null);
 
   // Message affiché sous le formulaire
   protected readonly message = signal('');
@@ -71,4 +73,34 @@ export class App {
       error: (e) => this.message.set(`Erreur : ${e.error}`),
     });
   }
+  // S'exécute quand on clique sur Modifier
+protected modifier(contact: Contact) {
+  this.enCours.set(contact);
+  this.nom.set(contact.nom);
+  this.email.set(contact.email);
+}
+// Vide le formulaire et revient à l'ajout
+protected annuler() {
+  this.enCours.set(null);
+  this.nom.set('');
+  this.email.set('');
+}
+// S'exécute quand on valide le formulaire
+protected enregistrer() {
+  const ancien = this.enCours();
+  if (!ancien) {
+    this.ajouter();
+    return;
+  }
+
+  const change = { ...ancien, nom: this.nom(), email: this.email() };
+  this.http.put<Contact>(`/api/contacts/${ancien.id}`, change).subscribe({
+    next: (contact) => {
+      this.message.set(`${contact.nom} est modifié`);
+      this.contacts.update((liste) => liste.map((c) => (c.id === contact.id ? contact : c)));
+      this.annuler();
+    },
+    error: (e) => this.message.set(`Erreur : ${e.error}`),
+  });
+}
 }

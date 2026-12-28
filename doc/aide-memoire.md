@@ -54,7 +54,7 @@ Navigateur  →  Angular (4200)  →  API C# (5000)  →  PostgreSQL (5432)
 - [8. Affichage des contacts dans Angular](#8-affichage-des-contacts-dans-angular)
 - [9. Ajout d'un contact depuis la page](#9-ajout-dun-contact-depuis-la-page)
 - [10. Suppression d'un contact](#10-suppression-dun-contact)
-- [11. Modification d'un contact (en cours)](#11-modification-dun-contact-en-cours)
+- [11. Modification d'un contact](#11-modification-dun-contact)
 - [12. Enregistrer sur GitHub](#12-enregistrer-sur-github)
 - [13. En cas de problème](#13-en-cas-de-problème)
 - [14. Étapes suivantes](#14-étapes-suivantes)
@@ -1129,7 +1129,7 @@ Tester sur http://localhost:4200, avec un contact d'essai :
 | `Supprimer`, puis Annuler  | rien ne change                                          |
 | `Supprimer`, puis OK       | `... est supprimé`, le contact quitte la liste sans F5  |
 
-## 11. Modification d'un contact (en cours)
+## 11. Modification d'un contact
 
 ### Modification, pas 1 : l'API sait modifier un contact
 
@@ -1200,9 +1200,98 @@ curl -i -X PUT http://localhost:5000/api/contacts/NUMERO -H "Content-Type: appli
 
 L'API répond `200 OK` avec le contact modifié. Dans la page, F5 affiche le nouveau nom.
 
-### Modification, pas suivant
+### Modification, pas 2 : un bouton « Modifier » dans la page
 
-- Pas 2 : un bouton « Modifier » dans la page
+On réutilise le formulaire d'ajout. `Modifier` remplit les cases, et le bouton `Ajouter`
+devient `Enregistrer`.
+
+**1.** Dans `app.ts`, sous `email = signal('')` :
+
+```ts
+// Le contact qu'on modifie, ou null si on ajoute
+protected readonly enCours = signal<Contact | null>(null);
+```
+
+**2.** Dans `app.ts`, après `supprimer()` et avant la toute dernière `}` :
+
+```ts
+// S'exécute quand on clique sur Modifier : remplit le formulaire
+protected modifier(contact: Contact) {
+  this.enCours.set(contact);
+  this.nom.set(contact.nom);
+  this.email.set(contact.email);
+}
+
+// Vide le formulaire et revient à l'ajout
+protected annuler() {
+  this.enCours.set(null);
+  this.nom.set('');
+  this.email.set('');
+}
+
+// S'exécute quand on valide le formulaire
+protected enregistrer() {
+  // On ne modifie personne : c'est un ajout
+  const ancien = this.enCours();
+  if (!ancien) {
+    this.ajouter();
+    return;
+  }
+
+  // Copie tout l'ancien contact, puis change le nom et l'e-mail
+  const change = { ...ancien, nom: this.nom(), email: this.email() };
+  this.http.put<Contact>(`/api/contacts/${ancien.id}`, change).subscribe({
+    next: (contact) => {
+      this.message.set(`${contact.nom} est modifié`);
+      // Remplace seulement le contact modifié dans la liste
+      this.contacts.update((liste) => liste.map((c) => (c.id === contact.id ? contact : c)));
+      this.annuler();
+    },
+    error: (e) => this.message.set(`Erreur : ${e.error}`),
+  });
+}
+```
+
+**3.** Dans `app.html`, le formulaire devient :
+
+<!-- prettier-ignore -->
+```html
+<!-- formulaire d'ajout et de modification -->
+<form (ngSubmit)="enregistrer()">
+  <label>Nom <input name="nom" [(ngModel)]="nom" /></label>
+  <label>E-mail <input name="email" type="email" [(ngModel)]="email" /></label>
+  <button type="submit" [disabled]="!nom() || !email()">
+    {{ enCours() ? 'Enregistrer' : 'Ajouter' }}
+  </button>
+  @if (enCours()) {
+    <button type="button" (click)="annuler()">Annuler</button>
+  }
+</form>
+```
+
+**4.** Dans `app.html`, dans la liste, à côté du bouton `Supprimer` :
+
+```html
+<button type="button" (click)="modifier(contact)">Modifier</button>
+```
+
+- `Contact | null` : un contact, ou rien
+- `(ngSubmit)="enregistrer()"` : c'est `enregistrer()` qui choisit entre ajouter et modifier
+- `{ ...ancien, nom: ... }` : garde le téléphone et la société. Sans `...ancien`, `PUT` les
+  effacerait
+- `http.put` : envoie la modification à l'API
+- `map` : refait la liste, en changeant seulement certains contacts
+- `===` : égal à
+- `enCours() ? 'A' : 'B'` : affiche A si on modifie, sinon B
+
+Tester sur http://localhost:4200 :
+
+| On fait                                       | Résultat                                       |
+| --------------------------------------------- | ---------------------------------------------- |
+| `Modifier`                                    | les cases se remplissent, `Enregistrer` s'affiche |
+| `Annuler`                                     | les cases se vident, `Ajouter` revient         |
+| `Modifier`, changer le nom, `Enregistrer`     | `... est modifié`, la liste change sans F5     |
+| `Modifier`, mettre l'e-mail d'un autre contact | `Erreur : Cet e-mail existe déjà`             |
 
 ## 12. Enregistrer sur GitHub
 

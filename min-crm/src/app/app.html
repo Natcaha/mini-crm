@@ -5,10 +5,15 @@
 }
 
 <!-- formulaire d'ajout -->
-<form (ngSubmit)="ajouter()">
+<form (ngSubmit)="enregistrer()">
   <label>Nom <input name="nom" [(ngModel)]="nom" /></label>
   <label>E-mail <input name="email" type="email" [(ngModel)]="email" /></label>
-  <button type="submit" [disabled]="!nom() || !email()">Ajouter</button>
+  <button type="submit" [disabled]="!nom() || !email()">
+    {{ enCours() ? 'Enregistrer' : 'Ajouter' }}
+  </button>
+  @if (enCours()) {
+    <button type="button" (click)="annuler()">Annuler</button>
+  }
 </form>
 <p>{{ message() }}</p>
 
@@ -18,6 +23,7 @@
     <li>
       {{ contact.nom }} : {{ contact.email }}
       <button type="button" (click)="supprimer(contact)">Supprimer</button>
+      <button type="button" (click)="modifier(contact)">Modifier</button>
     </li>
   } @empty {
     <li>Aucun contact</li>
