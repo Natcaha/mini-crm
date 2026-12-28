@@ -52,7 +52,7 @@ Navigateur  →  Angular (4200)  →  API C# (5000)  →  PostgreSQL (5432)
 - [6. Création des tables](#6-création-des-tables)
 - [7. Liaison de l'API à PostgreSQL](#7-liaison-de-lapi-à-postgresql)
 - [8. Affichage des contacts dans Angular](#8-affichage-des-contacts-dans-angular)
-- [9. Ajout d'un contact depuis la page (en cours)](#9-ajout-dun-contact-depuis-la-page-en-cours)
+- [9. Ajout d'un contact depuis la page](#9-ajout-dun-contact-depuis-la-page)
 - [10. Enregistrer sur GitHub](#10-enregistrer-sur-github)
 - [11. En cas de problème](#11-en-cas-de-problème)
 - [12. Étapes suivantes](#12-étapes-suivantes)
@@ -796,7 +796,7 @@ expect(compiled.querySelector("h1")?.textContent).toContain("Mini-CRM");
 Relancer les tests : le résultat est `2 passed`. Quand on change exprès l'affichage,
 il faut aussi mettre à jour le test.
 
-## 9. Ajout d'un contact depuis la page (en cours)
+## 9. Ajout d'un contact depuis la page
 
 ### Ajout, pas 1 : l'API sait ajouter un contact
 
@@ -981,9 +981,47 @@ Tester sur http://localhost:4200, avec l'API et `ng serve` lancés :
 Le nouveau contact n'apparaît pas tout de suite dans la liste : appuyer sur F5 pour le voir.
 Ce sera réglé au pas 4.
 
-### Ajout, pas suivant
+### Ajout, pas 4 : la liste se met à jour toute seule
 
-- Pas 4 : la liste se met à jour
+Dans `app.ts`, fonction `ajouter()`, seule la partie `next` change. Elle faisait une action, elle
+en fait maintenant quatre, regroupées entre `{ }` :
+
+```ts
+// S'exécute quand on clique sur Ajouter
+protected ajouter() {
+  // Le contact à envoyer, avec ce qui est tapé dans le formulaire
+  const nouveau = { nom: this.nom(), email: this.email() };
+
+  // Envoie le contact à l'API, puis affiche sa réponse
+  this.http.post<Contact>('/api/contacts', nouveau).subscribe({
+    next: (contact) => {
+      this.message.set(`${contact.nom} est ajouté`);
+      // Ajoute le nouveau contact à la fin de la liste
+      this.contacts.update((liste) => [...liste, contact]);
+      // Vide les deux cases
+      this.nom.set('');
+      this.email.set('');
+    },
+    error: (e) => this.message.set(`Erreur : ${e.error}`),
+  });
+}
+```
+
+- `set` : remplace la valeur
+- `update` : part de l'ancienne valeur pour faire la nouvelle
+- `[...liste, contact]` : une nouvelle liste, avec tous les anciens contacts plus le nouveau
+- `set('')` : vide la case
+- Ponctuation : `;` après chaque action dans les accolades, `,` après la dernière `}`
+
+Tester sur http://localhost:4200 :
+
+| On tape                            | Résultat                                                      |
+| ---------------------------------- | ------------------------------------------------------------- |
+| un nouveau nom et un nouvel e-mail | le contact arrive dans la liste sans F5, les cases se vident  |
+| un e-mail qui existe déjà          | `Erreur : Cet e-mail existe déjà`, les cases restent remplies |
+
+Le nouveau contact se met en bas de la liste. Après F5, il peut changer de place, car l'API
+trie par nom (`ORDER BY nom`).
 
 ## 10. Enregistrer sur GitHub
 

@@ -50,7 +50,12 @@ export class App {
   protected ajouter() {
     const nouveau = { nom: this.nom(), email: this.email() };
     this.http.post<Contact>('/api/contacts', nouveau).subscribe({
-  next: (contact) => this.message.set(`${contact.nom} est ajouté`),
+ next: (contact) => {
+  this.message.set(`${contact.nom} est ajouté`);
+  this.contacts.update((liste) => [...liste, contact]);
+  this.nom.set('');
+  this.email.set('');
+},
   error: (e) => this.message.set(`Erreur : ${e.error}`),
 });
   }
