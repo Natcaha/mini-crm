@@ -17,9 +17,10 @@
 </form>
 <p>{{ message() }}</p>
 
-<!-- affiche une ligne pour chaque contact -->
- <!-- recherche -->
+<!-- recherche -->
 <label>Rechercher <input type="search" [(ngModel)]="recherche" /></label>
+
+<!-- affiche une ligne pour chaque contact -->
 <ul>
   @for (contact of contactsTrouves(); track contact.id) {
     <li>
@@ -37,16 +38,24 @@
   <h2>Opportunités de {{ contact.nom }}</h2>
   <ul>
     @for (o of opportunites(); track o.id) {
-      <li>{{ o.titre }} : {{ o.montant }} ({{ o.etape }})</li>
+      <li>
+        {{ o.titre }} : {{ o.montant }}
+        <select aria-label="Étape" [ngModel]="o.etape" (ngModelChange)="changerEtape(o, $event)">
+          @for (e of etapes; track e.valeur) {
+            <option [value]="e.valeur">{{ e.nom }}</option>
+          }
+        </select>
+        <button type="button" (click)="supprimerOpportunite(o)">Supprimer</button>
+      </li>
     } @empty {
       <li>Aucune opportunité</li>
     }
   </ul>
   <button type="button" (click)="choisi.set(null)">Fermer</button>
   <form (ngSubmit)="ajouterOpportunite()">
-  <label>Titre <input name="titre" [(ngModel)]="titre" /></label>
-  <label>Montant <input name="montant" type="number" step="0.01" [(ngModel)]="montant" /></label>
-  <button type="submit" [disabled]="!titre() || montant() === null">Ajouter l'opportunité</button>
-</form>
+    <label>Titre <input name="titre" [(ngModel)]="titre" /></label>
+    <label>Montant <input name="montant" type="number" step="0.01" [(ngModel)]="montant" /></label>
+    <button type="submit" [disabled]="!titre() || montant() === null">Ajouter l'opportunité</button>
+  </form>
 }
 <router-outlet />

@@ -1654,6 +1654,134 @@ Tester sur http://localhost:4200, après un clic sur `Opportunités` :
 | `Test` et `-5`           | `Erreur : Le montant ne peut pas être négatif`            |
 | un titre sans montant    | le bouton reste gris                                      |
 
+### Opportunités, pas 5 : l'API change l'étape et supprime une opportunité
+
+**1.** Tout à la fin de `Program.cs`, avec les autres `record` :
+
+```csharp
+// La nouvelle étape d'une opportunité
+record NouvelleEtape(string Etape);
+```
+
+**2.** Dans `Program.cs`, avant `app.Run();` :
+
+```csharp
+// Change l'étape d'une opportunité
+app.MapPut("/api/opportunites/{id}/etape", async (int id, NouvelleEtape e, NpgsqlDataSource db) =>
+{
+    if (string.IsNullOrWhiteSpace(e.Etape))
+        return Results.BadRequest("L'étape est obligatoire");
+
+    await using var cmd = db.CreateCommand("UPDATE opportunites SET etape = $1 WHERE id = $2");
+    cmd.Parameters.AddWithValue(e.Etape);
+    cmd.Parameters.AddWithValue(id);
+
+    try
+    {
+        var lignes = await cmd.ExecuteNonQueryAsync();
+        return lignes == 0 ? Results.NotFound("Opportunité introuvable") : Results.NoContent();
+    }
+    catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.CheckViolation)
+    {
+        // La table accepte seulement : nouveau, en_cours, gagne, perdu
+        return Results.BadRequest("Cette étape n'existe pas");
+    }
+});
+
+// Supprime une opportunité
+app.MapDelete("/api/opportunites/{id}", async (int id, NpgsqlDataSource db) =>
+{
+    await using var cmd = db.CreateCommand("DELETE FROM opportunites WHERE id = $1");
+    cmd.Parameters.AddWithValue(id);
+
+    var lignes = await cmd.ExecuteNonQueryAsync();
+    return lignes == 0 ? Results.NotFound("Opportunité introuvable") : Results.NoContent();
+});
+```
+
+- Ici, `{id}` est le numéro de l'opportunité, pas celui du contact
+- `CheckViolation` : PostgreSQL refuse, car la règle `CHECK` de la table n'accepte que quatre
+  étapes
+
+Redémarrer l'API, car ce sont de nouvelles routes, et attendre `Now listening on`.
+
+### Opportunités, pas 6 : l'étape et la suppression dans la page
+
+**1.** Dans `app.ts`, au-dessus de `constructor()` :
+
+```ts
+// Les étapes possibles : la valeur dans la base, et le nom affiché
+protected readonly etapes = [
+  { valeur: 'nouveau', nom: 'Nouveau' },
+  { valeur: 'en_cours', nom: 'En cours' },
+  { valeur: 'gagne', nom: 'Gagné' },
+  { valeur: 'perdu', nom: 'Perdu' },
+];
+```
+
+**2.** Dans `app.ts`, avant la toute dernière `}` :
+
+```ts
+// S'exécute quand on choisit une autre étape
+protected changerEtape(o: Opportunite, etape: string) {
+  this.http.put(`/api/opportunites/${o.id}/etape`, { etape }).subscribe({
+    next: () => {
+      this.message.set(`${o.titre} : étape changée`);
+      // Change l'étape de cette opportunité dans la liste
+      this.opportunites.update((liste) => liste.map((x) => (x.id === o.id ? { ...x, etape } : x)));
+    },
+    error: (e) => {
+      this.message.set(`Erreur : ${e.error}`);
+      // Recharge la liste, pour réafficher la vraie étape
+      const contact = this.choisi();
+      if (contact) this.voirOpportunites(contact);
+    },
+  });
+}
+
+// S'exécute quand on clique sur Supprimer à côté d'une opportunité
+protected supprimerOpportunite(o: Opportunite) {
+  if (!confirm(`Supprimer ${o.titre} ?`)) return;
+
+  this.http.delete(`/api/opportunites/${o.id}`).subscribe({
+    next: () => {
+      this.message.set(`${o.titre} est supprimé`);
+      this.opportunites.update((liste) => liste.filter((x) => x.id !== o.id));
+    },
+    error: (e) => this.message.set(`Erreur : ${e.error}`),
+  });
+}
+```
+
+**3.** Dans `app.html`, la ligne `<li>` de chaque opportunité devient :
+
+<!-- prettier-ignore -->
+```html
+<li>
+  {{ o.titre }} : {{ o.montant }}
+  <select aria-label="Étape" [ngModel]="o.etape" (ngModelChange)="changerEtape(o, $event)">
+    @for (e of etapes; track e.valeur) {
+      <option [value]="e.valeur">{{ e.nom }}</option>
+    }
+  </select>
+  <button type="button" (click)="supprimerOpportunite(o)">Supprimer</button>
+</li>
+```
+
+- `<select>` : une liste déroulante. `<option>` : un choix dans cette liste
+- `[ngModel]="o.etape"` : affiche l'étape actuelle
+- `(ngModelChange)="..."` : quand on choisit autre chose, lance la fonction
+- `$event` : la valeur choisie, par exemple `gagne`
+- `{ etape }` : raccourci pour `{ etape: etape }`
+- `aria-label` : donne un nom à la liste pour les lecteurs d'écran
+
+Tester sur http://localhost:4200, après un clic sur `Opportunités` :
+
+| On fait                                 | Résultat                                             |
+| --------------------------------------- | ---------------------------------------------------- |
+| choisir `Gagné` dans la liste           | `... : étape changée`, toujours là après F5          |
+| `Supprimer` une opportunité, puis OK    | `... est supprimé`, elle quitte la liste sans F5     |
+
 ## 14. Enregistrer sur GitHub
 
 ```bash

@@ -177,6 +177,37 @@ app.MapPost("/api/contacts/{id}/opportunites", async (int id, NouvelleOpportunit
         return Results.NotFound("Contact introuvable");
     }
 });
+// Change l'étape d'une opportunité
+app.MapPut("/api/opportunites/{id}/etape", async (int id, NouvelleEtape e, NpgsqlDataSource db) =>
+{
+    if (string.IsNullOrWhiteSpace(e.Etape))
+        return Results.BadRequest("L'étape est obligatoire");
+
+    await using var cmd = db.CreateCommand("UPDATE opportunites SET etape = $1 WHERE id = $2");
+    cmd.Parameters.AddWithValue(e.Etape);
+    cmd.Parameters.AddWithValue(id);
+
+    try
+    {
+        var lignes = await cmd.ExecuteNonQueryAsync();
+        return lignes == 0 ? Results.NotFound("Opportunité introuvable") : Results.NoContent();
+    }
+    catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.CheckViolation)
+    {
+        // La table accepte seulement : nouveau, en_cours, gagne, perdu
+        return Results.BadRequest("Cette étape n'existe pas");
+    }
+});
+
+// Supprime une opportunité
+app.MapDelete("/api/opportunites/{id}", async (int id, NpgsqlDataSource db) =>
+{
+    await using var cmd = db.CreateCommand("DELETE FROM opportunites WHERE id = $1");
+    cmd.Parameters.AddWithValue(id);
+
+    var lignes = await cmd.ExecuteNonQueryAsync();
+    return lignes == 0 ? Results.NotFound("Opportunité introuvable") : Results.NoContent();
+});
 //4
 //démarre l'API
 app.Run();
@@ -194,3 +225,5 @@ record NouveauContact(string Nom, string Email, string? Telephone, string? Socie
 record Opportunite(int Id, int ContactId, string Titre, decimal Montant, string Etape);
 // Une opportunité à ajouter : sans Id ni Etape, car PostgreSQL les remplit
 record NouvelleOpportunite(string Titre, decimal Montant);
+// La nouvelle étape d'une opportunité
+record NouvelleEtape(string Etape);
